@@ -2,6 +2,18 @@
 
 Bot Discord en Python conçu pour accompagner les étudiants ESGI sur leurs devoirs, évaluations et activités de serveur.
 
+## Version 1.0.0 - alpha
+
+Cette version regroupe les dernières évolutions du bot et du site :
+
+- Configuration des salons de notifications avec la commande `/configurer_les_salons`. Les salons choisis sont enregistrés par serveur et utilisés pour les rappels de devoirs et d'évaluations.
+- Envoi des rappels dans un salon accessible par le rôle de la classe, avec recherche d'un salon adapté si aucun salon n'a été configuré.
+- Ajout d'une commande administrative `/test_notif` pour vérifier les notifications.
+- Refonte du site autour d'un vaisseau spatial 3D : cockpit, déplacements entre les espaces du site, QG, laboratoire et mini-jeu arcade.
+- Améliorations de NOVA, l'assistante du site, avec des réactions dans les différentes sections, une radio holographique et des commandes de musique.
+- Accélération de l'ascenseur du site et retrait du code Konami.
+- La commande `/nouvelle_identité` est actuellement en développement.
+
 ## Fonctionnalités
 
 - Détection automatique de la classe de l'utilisateur à partir de ses rôles Discord.
