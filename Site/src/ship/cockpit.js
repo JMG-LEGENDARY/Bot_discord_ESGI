@@ -646,8 +646,14 @@ export function createCockpit(ship) {
     hit.userData.command = id;
     group.add(hit);
     hitTargets.push(hit);
-    glows.add(ring, new THREE.Vector3(0, 0, 0), d.hdr.map((v) => v * 0.8), 0.06);
-    buttons[id] = { group, cap, capMat, ringMat, ring, hover: 0, press: 0, base: new THREE.Color(...d.hdr) };
+    // Même luminosité pour toutes les couleurs (le cyan éclairait bien plus
+    // que le violet ou le rose) : on ramène chaque couleur à la même luminance
+    const lum = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    const base = new THREE.Color(...d.hdr);
+    base.multiplyScalar(0.8 / lum(base));
+    const capK = 0.32 / Math.max(0.2, lum(capColor));
+    glows.add(ring, new THREE.Vector3(0, 0, 0), base.toArray().map((v) => v * 0.6), 0.05);
+    buttons[id] = { group, cap, capMat, ringMat, ring, hover: 0, press: 0, base, capK };
   }
   // Les trois destinations à gauche (l'autopilote, c'est NOVA : on clique
   // sur elle). À droite : musique et son.
@@ -1156,7 +1162,7 @@ export function createCockpit(ship) {
       b.hover += (want - b.hover) * (1 - Math.exp(-delta * 10));
       b.press = Math.max(0, b.press - delta * 2.5);
       const pulse = 0.75 + 0.25 * Math.sin(t * 3 + id.length);
-      const glow = (0.35 + b.hover * 1.3) * pulse * status.power;
+      const glow = (0.35 + b.hover * 0.55) * pulse * status.power;
       b.ringMat.color.copy(b.base).multiplyScalar(glow);
       if (id === 'jeu') {
         // Leviers : suivent un peu la souris, tirés quand on les prend,
@@ -1168,7 +1174,7 @@ export function createCockpit(ship) {
         b.capMat.emissiveIntensity = 0.12 + b.hover * 0.4;
       } else {
         b.cap.position.y = 0.045 + b.hover * 0.006 - b.press * 0.022;
-        b.capMat.emissiveIntensity = (0.45 + b.hover * 1.4) * status.power;
+        b.capMat.emissiveIntensity = (0.45 + b.hover * 0.5) * (b.capK || 1) * status.power;
       }
     });
 

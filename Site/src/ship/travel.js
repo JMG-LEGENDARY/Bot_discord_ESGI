@@ -69,7 +69,7 @@ export function createTravel({ ship, cockpit, hud, flash }) {
               ? 'Cap sur la citadelle ESGI-BOT ! Accroche-toi 🚀'
               : dest.id === 'qg'
                 ? 'Direction le QG, les missions nous attendent 🛰️'
-                : 'En route pour le labo ! J’adore les échantillons 🧪',
+                : 'En route pour le labo ! Notes et supports de cours 📚',
             3500
           );
           cockpit.nova.setMood('wow', 3);

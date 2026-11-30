@@ -1,0 +1,66 @@
+import{n as e}from"./gsap-BZVPcu9T.js";import{B as t,G as n,K as r,P as i,Q as a,S as o,V as s,X as c,_ as l,b as u,bt as d,ct as f,dt as ee,ht as p,j as m,m as h,ot as g,vt as _,w as v}from"./three-BzoxXuON.js";import{c as y,d as b,f as x,l as S,n as C,p as te,u as w}from"./myges-panel-CYp7Zq47.js";import{n as T}from"./api-CBo1b3_v.js";var E=[`Lundi`,`Mardi`,`Mercredi`,`Jeudi`,`Vendredi`];function D(e=new Date){let t=new Date(e),n=(t.getDay()+6)%7;t.setDate(t.getDate()-n);let r=e=>String(e).padStart(2,`0`);return`${t.getFullYear()}-${r(t.getMonth()+1)}-${r(t.getDate())}`}var O=[[{start:`09:00`,end:`12:00`,title:`Module A — Cours`,place:`Salle A`,kind:`cours`},{start:`13:30`,end:`16:30`,title:`Module B — TP`,place:`Labo 1`,kind:`tp`}],[{start:`09:00`,end:`12:00`,title:`Module C — Cours`,place:`Salle B`,kind:`cours`},{start:`13:30`,end:`15:30`,title:`Projet tutoré`,place:`Salle projet`,kind:`projet`}],[{start:`09:00`,end:`12:00`,title:`Module D — TD`,place:`Salle C`,kind:`td`}],[{start:`09:00`,end:`12:00`,title:`Module B — Cours`,place:`Salle A`,kind:`cours`},{start:`13:30`,end:`16:30`,title:`Module A — TP`,place:`Labo 2`,kind:`tp`}],[{start:`09:00`,end:`11:00`,title:`Évaluation — Module C`,place:`Amphi`,kind:`exam`}]],k=e=>{let t=new Date;return t.setDate(t.getDate()+e),t.toISOString().slice(0,10)},A=[{id:`m1`,title:`Rendu du TP — Module B`,due:k(2),priority:`haute`,module:`Module B`},{id:`m2`,title:`Exercices du chapitre 3`,due:k(5),priority:`moyenne`,module:`Module A`},{id:`m3`,title:`Préparer la présentation du projet`,due:k(9),priority:`moyenne`,module:`Projet`},{id:`m4`,title:`Réviser l’évaluation`,due:k(4),priority:`haute`,module:`Module C`}],j=[{id:`t1`,label:`Relire le cours de la semaine`,done:!0},{id:`t2`,label:`Installer les outils du TP`,done:!1},{id:`t3`,label:`Répartir le travail du projet`,done:!1},{id:`t4`,label:`Vérifier les devoirs sur ESGI-Bot`,done:!1}],M=[{id:`i1`,level:`info`,title:`Canal du QG ouvert`,text:`Cette interface recevra l’emploi du temps et les missions dès que l’API sera branchée.`},{id:`i2`,level:`alerte`,title:`Évaluation vendredi`,text:`Exemple d’alerte importante : elle s’affiche en rose.`},{id:`i3`,level:`info`,title:`Rappels automatiques`,text:`Le bot ESGI-Bot envoie déjà les rappels des devoirs sur Discord.`}];function N(){try{let e=JSON.parse(localStorage.getItem(`esgi-qg-demo-tasks`)||`{}`);return j.map(t=>({...t,done:e[t.id]??t.done}))}catch{return j}}async function P(e=D()){return y.connected?{demo:!1,items:await y.schedule(e)}:x()?{demo:!1,items:await w(S.schedule,{semaine:e})}:{demo:!0,items:E.map((e,t)=>({day:e,slots:O[t]}))}}async function ne(){return x()?{demo:!1,items:await w(S.missions)}:{demo:!0,items:[...A].sort((e,t)=>e.due.localeCompare(t.due))}}async function F(){return x()?{demo:!1,items:await w(S.tasks)}:{demo:!0,items:N()}}async function I(e,t){if(x())return b(`PATCH`,`${S.tasks}/${encodeURIComponent(e)}`,{done:t});try{let n=JSON.parse(localStorage.getItem(`esgi-qg-demo-tasks`)||`{}`);n[e]=t,localStorage.setItem(`esgi-qg-demo-tasks`,JSON.stringify(n))}catch{}return{ok:!0}}async function L(){return x()?{demo:!1,items:await w(S.announcements)}:{demo:!0,items:M}}var R={cours:`COURS`,td:`TD`,tp:`TP`,projet:`PROJET`,exam:`ÉVALUATION`},z=`
+  <article class="holo-panel hq-schedule">
+    <h2><span>01</span> EMPLOI DU TEMPS</h2>
+    <div class="hq-week" role="tablist" aria-label="Jours de la semaine"></div>
+    <ol class="hq-slots" aria-live="polite"></ol>
+    <p class="hq-myges-msg" role="status"></p>
+  </article>`;function re({ui:e,say:t,onChange:n}){let r=e.querySelector(`.hq-week`),i=e.querySelector(`.hq-slots`),a=e.querySelector(`.hq-myges-msg`),o=[],s=Math.min(4,(new Date().getDay()+6)%7),c=0,l=!0;function u(){r.innerHTML=o.map((e,t)=>`<button type="button" role="tab" aria-selected="${t===s}" data-i="${t}">${T(e.day.slice(0,3).toUpperCase())}</button>`).join(``);let e=o[s]?.slots||[];i.innerHTML=e.length?e.map(e=>`
+        <li class="hq-slot kind-${T(e.kind)}">
+          <span class="hq-time">${T(e.start)}<i>${T(e.end)}</i></span>
+          <span class="hq-slot-body"><b>${T(e.title)}</b><small>${T(e.place||``)}</small></span>
+          <span class="hq-kind">${T(R[e.kind]||e.kind||``)}</span>
+        </li>`).join(``):`<li class="hq-empty">Aucun créneau ce jour-là.</li>`}return r.addEventListener(`click`,e=>{let n=e.target.closest(`button[data-i]`);if(!n)return;s=Number(n.dataset.i),u();let r=o[s]?.slots?.length||0,i=o[s]?.day||`Ce jour`;r===0?t(`${i} : rien de prévu ! Repos ? 😴`,`happy`):r>=4?t(`${i} chargé : ${r} créneaux. Courage 💪`,`surprised`):t(`${i} : ${r} créneau${r>1?`x`:``}, tranquille 😌`,`happy`)}),{get demo(){return l},async load(){let e=++c;if(o=[],r.innerHTML=``,a.textContent=``,i.innerHTML=`<li class="hq-empty">Réception des données…</li>`,await y.check(),e===c){try{let t=await P(D());if(e!==c)return;o=t.items,l=t.demo,l&&(a.textContent=`🔐 Pour tes vrais cours, clique sur CONNEXION MYGES.`),s=Math.min(s,Math.max(0,o.length-1)),u()}catch(t){if(e!==c)return;l=!1,t.status===401&&(a.textContent=`🔐 Session finie : clique sur CONNEXION MYGES.`),i.innerHTML=`<li class="hq-empty">${T(t.message||`Emploi du temps indisponible.`)}</li>`}n()}}}}function ie(e,t){let n=document.createElement(`canvas`);n.width=256,n.height=140;let r=n.getContext(`2d`),i=t,a=()=>(i=(i*9301+49297)%233280)/233280;r.strokeStyle=e,r.fillStyle=e,r.globalAlpha=.9,r.lineWidth=2,r.strokeRect(3,3,250,134),r.globalAlpha=.25;for(let e=16;e<250;e+=20)r.fillRect(e,10,1,120);r.globalAlpha=.9,r.beginPath();for(let e=12;e<150;e+=6){let n=70+Math.sin(e*.08+t)*22+(a()-.5)*10;e===12?r.moveTo(e,n):r.lineTo(e,n)}r.stroke();for(let e=0;e<6;e++){let t=15+a()*55;r.fillRect(166+e*13,120-t,8,t)}r.globalAlpha=.6;for(let e=0;e<3;e++)r.fillRect(12,104+e*10,40+a()*90,4);let o=new l(n);return o.colorSpace=g,o}function B(e,t=1){return new r({color:new o(e).multiplyScalar(1.6),transparent:!0,opacity:t,blending:2,depthWrite:!1,toneMapped:!1})}function V({ship:l,root:g,onBack:b}){let x=te({renderer:l.renderer,accent:`#a78bfa`,accentHdr:[1,.55,2.2],layout:`hq`,camPos:new _(0,3.1,7.6),camTarget:new _(0,2,0),novaAnchor:{x:.95,y:-.6,z:-2.6,scale:.28}}),{scene:S,group:w}=x,E=new m;w.add(E);let D=new n(new v(2.1,2.5,1,64),x.metal);D.position.y=.5,E.add(D);let O=new n(new v(2.25,2.1,.12,64),x.dark);O.position.y=1.06,E.add(O);let k=new n(new p(2.24,.03,8,128),new r({color:new o(.5,.28,1.1),toneMapped:!1}));k.rotation.x=Math.PI/2,k.position.y=1.12,E.add(k);let A=new n(new u(1.9,64),B(`#8b5cf6`,.25));A.rotation.x=-Math.PI/2,A.position.y=1.13,E.add(A);let j=new m;j.position.y=2.55,E.add(j);let M=new s(new d(new i(1,3)),new t({color:new o(.5,.35,1.4),transparent:!0,opacity:.55,blending:2,depthWrite:!1,toneMapped:!1}));j.add(M);let N=new n(new ee(.97,48,24),new f({transparent:!0,depthWrite:!1,blending:2,uniforms:{uTime:{value:0}},vertexShader:`
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          vN = normalize(normalMatrix * normal);
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vV = normalize(-mv.xyz); vP = position;
+          gl_Position = projectionMatrix * mv;
+        }
+      `,fragmentShader:`
+        uniform float uTime;
+        varying vec3 vN; varying vec3 vV; varying vec3 vP;
+        void main() {
+          float fres = pow(1.0 - abs(dot(vN, vV)), 2.5);
+          // Continents en points lumineux
+          float lat = asin(clamp(vP.y, -1.0, 1.0));
+          float lon = atan(vP.z, vP.x) + uTime * 0.15;
+          vec2 g = vec2(lon * 18.0, lat * 18.0);
+          float dots = smoothstep(0.32, 0.0, length(fract(g) - 0.5));
+          float land = step(0.15, sin(lon * 3.0) * cos(lat * 4.0 + 1.0) + sin(lon * 5.0 + lat * 2.0) * 0.5);
+          vec3 col = vec3(0.35, 0.25, 1.1) * fres * 1.4 + vec3(0.3, 0.9, 1.3) * dots * land * 0.6;
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `}));j.add(N);let P=[];[[1.45,.4,`#22e4ff`],[1.75,-.6,`#ff3dbb`],[2.05,1.1,`#a78bfa`]].forEach(([e,t,r],i)=>{let a=new m;a.rotation.x=Math.PI/2+t*.4,a.rotation.z=t,j.add(a);let o=new n(new p(e,.008,4,160),B(r,.7));a.add(o);let s=new n(new c(.09),B(r));a.add(s),P.push({pivot:a,marker:s,r:e,speed:.35+i*.18,phase:i*2})});let R=new n(new v(1,1.7,1.4,48,1,!0),new f({transparent:!0,depthWrite:!1,side:2,blending:2,vertexShader:`varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,fragmentShader:`varying vec2 vUv; void main(){ gl_FragColor = vec4(vec3(0.45,0.3,1.2) * (1.0 - vUv.y) * 0.12, 1.0); }`}));R.position.y=1.85,E.add(R),x.glows.add(j,new _(0,0,0),[.6,.4,1.6],1.2);for(let e=0;e<6;e++){let t=e/6*Math.PI*2+Math.PI/6,r=new m;r.position.set(Math.sin(t)*5.4,0,Math.cos(t)*5.4),r.lookAt(0,0,0),w.add(r);let i=new n(new h(1.5,.9,.6),x.metal);i.position.y=.45,r.add(i);let o=B(`#ffffff`,.55);o.map=ie(e%2?`#22e4ff`:`#a78bfa`,e*7+3);let s=new n(new a(1.3,.71),o);s.position.set(0,1.45,.05),s.rotation.x=-.25,r.add(s);let c=new n(new h(1.3,.02,.02),x.led);c.position.set(0,.92,.31),r.add(c)}let V=document.createElement(`section`);V.className=`place place-hq`,V.setAttribute(`aria-label`,`Quartier général`),V.innerHTML=`
+    <header class="place-head">
+      <button type="button" class="place-back">↩ <span>RETOUR AU COCKPIT</span></button>
+      <div class="place-title">
+        <span class="place-kicker">DESTINATION // MISSIONS</span>
+        <h1>QUARTIER GÉNÉRAL</h1>
+      </div>
+      <button type="button" class="mgl-open"></button>
+      <span class="place-badge" hidden>DONNÉES DE DÉMONSTRATION · API NON CONNECTÉE</span>
+    </header>
+    <div class="place-grid hq-grid">
+      ${z}
+      <article class="holo-panel hq-missions">
+        <h2><span>02</span> MISSIONS</h2>
+        <ul class="hq-mission-list"></ul>
+      </article>
+      <article class="holo-panel hq-tasks">
+        <h2><span>03</span> TÂCHES</h2>
+        <ul class="hq-task-list"></ul>
+      </article>
+      <article class="holo-panel hq-infos">
+        <h2><span>04</span> INFORMATIONS IMPORTANTES</h2>
+        <div class="hq-info-list"></div>
+      </article>
+    </div>`,g.appendChild(V),V.querySelector(`.place-back`).addEventListener(`click`,b);let H=V.querySelector(`.place-badge`),U=V.querySelector(`.hq-mission-list`),W=V.querySelector(`.hq-task-list`),G=V.querySelector(`.hq-info-list`),K=e=>{let t=new Date(`${e}T12:00:00`),n=Math.round((t-new Date)/864e5);return{label:t.toLocaleDateString(`fr-FR`,{weekday:`short`,day:`numeric`,month:`short`}),days:n}};function q(e){W.innerHTML=e.map(e=>`
+      <li><label class="hq-task ${e.done?`done`:``}">
+        <input type="checkbox" data-id="${T(e.id)}" ${e.done?`checked`:``} />
+        <span class="hq-check" aria-hidden="true"></span>${T(e.label)}
+      </label></li>`).join(``)}W.addEventListener(`change`,async e=>{let t=e.target.closest(`input[data-id]`);if(t){if(t.closest(`.hq-task`).classList.toggle(`done`,t.checked),t.checked){let e=W.querySelectorAll(`input[data-id]:not(:checked)`).length;Y(e===0?`TOUT est fait ! Tu es une machine 🤩`:`Bien joué ✅ Plus que ${e} !`,e===0?`wow`:`love`)}else Y(`Oups, pas encore finie celle-là ? 😅`,`sad`);try{await I(t.dataset.id,t.checked)}catch{t.checked=!t.checked,t.closest(`.hq-task`).classList.toggle(`done`,t.checked)}}});let J=0;function Y(e,t,n=3500){x.nova.setMood(t,2.4),performance.now()-J<1500||(J=performance.now(),x.nova.say(e,n))}let ae=H.textContent,X=!0,Z=re({ui:V,say:Y,onChange:()=>$()}),Q=C({ui:V,root:g,say:Y,onSession:()=>Z.load()});function $(){H.hidden=!(X||Z.demo),H.textContent=y.connected&&!Z.demo?`EMPLOI DU TEMPS : MYGES · LE RESTE EST EN DÉMONSTRATION`:ae}async function oe(){Q.enter(),Z.load();try{let[e,t,n]=await Promise.all([ne(),F(),L()]);X=e.demo||t.demo||n.demo,$(),U.innerHTML=e.items.map(e=>{let t=K(e.due),n=t.days<=2;return`<li class="hq-mission prio-${T(e.priority)} ${n?`urgent`:``}">
+            <span class="hq-mission-dot" aria-hidden="true"></span>
+            <span class="hq-mission-body"><b>${T(e.title)}</b><small>${T(e.module||``)}</small></span>
+            <span class="hq-due">${T(t.label)}<i>${t.days<=0?`aujourd’hui`:`J-${t.days}`}</i></span>
+          </li>`}).join(``),q(t.items);let r=e.items.filter(e=>K(e.due).days<=2).length;r&&setTimeout(()=>Y(`Attention : ${r} mission${r>1?`s`:``} à rendre dans moins de 2 jours ⚠️`,`surprised`,5e3),7e3),G.innerHTML=n.items.map(e=>`<div class="hq-info level-${T(e.level)}"><b>${T(e.title)}</b><p>${T(e.text)}</p></div>`).join(``)}catch{U.innerHTML=`<li class="hq-empty">Liaison avec le QG impossible. Réessaie plus tard.</li>`}}function se(e,t){j.rotation.y=t*.25,N.material.uniforms.uTime.value=t,j.position.y=2.55+Math.sin(t*1.2)*.05,P.forEach(e=>{let n=t*e.speed+e.phase;e.marker.position.set(Math.cos(n)*e.r,Math.sin(n)*e.r,0),e.marker.rotation.y=t*2}),x.update(e,t)}function ce(){V.classList.add(`open`),oe(),x.playEntry(),e.fromTo(V.querySelectorAll(`.holo-panel`),{opacity:0,y:30,scale:.96},{opacity:1,y:0,scale:1,duration:.7,stagger:.12,delay:.5,ease:`power3.out`}),setTimeout(()=>{x.nova.say(`Bienvenue au QG ! Emploi du temps et missions, tout est là 🛰️`,5e3),x.nova.setMood(`happy`,3)},1400)}function le(){Q.leave(),V.classList.remove(`open`)}return{scene:S,camera:x.camera,nova:x.nova,update:se,enter:ce,leave:le,resize:x.fitCamera}}export{V as createHQ};

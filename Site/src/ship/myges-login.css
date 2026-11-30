@@ -1,0 +1,262 @@
+/* ==========================================================================
+   SAS DE CONNEXION MYGES : carte d'accès holographique
+   Pas de backdrop-filter (clignote en noir au-dessus de la 3D).
+   ========================================================================== */
+.mgl {
+  --s: #ff3dbb; /* couleur de l'état (rose du labo) */
+  margin: auto;
+  padding: 20px;
+  max-width: none;
+  max-height: 100dvh;
+  width: min(820px, 100vw);
+  overflow: auto;
+  background: none;
+  border: 0;
+  color: var(--text);
+  pointer-events: auto;
+}
+.mgl * { pointer-events: auto; }
+.mgl[data-state='scan'] { --s: #22e4ff; }
+.mgl[data-state='ok'] { --s: #3dffa8; }
+.mgl[data-state='no'] { --s: #ff4d3d; }
+.mgl[data-state='off'] { --s: #ffd166; }
+
+.mgl::backdrop {
+  background: radial-gradient(circle at 50% 45%, rgba(20, 12, 52, 0.72), rgba(2, 3, 12, 0.93));
+}
+
+.mgl-box {
+  position: relative;
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  gap: 34px;
+  padding: 38px 36px 30px;
+  background:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.02) 0 1px, transparent 1px 3px),
+    linear-gradient(150deg, color-mix(in srgb, var(--s) 16%, #0b0d24), #05071a 70%);
+  border: 1px solid color-mix(in srgb, var(--s) 50%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 0 60px color-mix(in srgb, var(--s) 24%, transparent), inset 0 0 60px color-mix(in srgb, var(--s) 8%, transparent);
+  transition: border-color 0.4s, box-shadow 0.4s;
+}
+.mgl[open] .mgl-box { animation: mgl-in 0.55s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.mgl[data-state='no'] .mgl-form { animation: mgl-shake 0.4s; }
+
+@keyframes mgl-in {
+  0% { opacity: 0; transform: scaleX(0.04) scaleY(0.02); }
+  45% { opacity: 1; transform: scaleX(1) scaleY(0.02); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes mgl-shake {
+  20%, 60% { transform: translateX(-7px); }
+  40%, 80% { transform: translateX(7px); }
+}
+
+.mgl-corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--s);
+  transition: border-color 0.4s;
+}
+.mgl-corner.tl { left: -6px; top: -6px; border-right: 0; border-bottom: 0; }
+.mgl-corner.tr { right: -6px; top: -6px; border-left: 0; border-bottom: 0; }
+.mgl-corner.bl { left: -6px; bottom: -6px; border-right: 0; border-top: 0; }
+.mgl-corner.br { right: -6px; bottom: -6px; border-left: 0; border-top: 0; }
+
+.mgl-close {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  width: 34px;
+  height: 34px;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text-soft);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.mgl-close:hover,
+.mgl-close:focus-visible { border-color: var(--s); color: #fff; outline: none; }
+
+/* ------------------------------ La carte ------------------------------ */
+.mgl-card { perspective: 900px; align-self: center; }
+.mgl-card-in {
+  position: relative;
+  overflow: hidden;
+  padding: 18px;
+  border: 1px solid color-mix(in srgb, var(--s) 65%, transparent);
+  border-radius: 16px;
+  background:
+    linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.1) 48%, transparent 60%) 0 0 / 260% 100%,
+    linear-gradient(160deg, color-mix(in srgb, var(--s) 26%, #0a0c22), #070a1e 75%);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+  animation: mgl-float 6s ease-in-out infinite, mgl-sheen 5s linear infinite;
+  transition: border-color 0.4s;
+}
+@keyframes mgl-float {
+  0%, 100% { transform: rotateY(-9deg) rotateX(3deg); }
+  50% { transform: rotateY(9deg) rotateX(-3deg) translateY(-5px); }
+}
+@keyframes mgl-sheen {
+  from { background-position: 160% 0, 0 0; }
+  to { background-position: -60% 0, 0 0; }
+}
+
+.mgl-card-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.16em;
+  color: var(--text-soft);
+}
+.mgl-card-top b { display: block; margin-top: 2px; font-size: 0.68rem; color: #fff; }
+
+.mgl-face { width: 150px; margin: 18px auto 14px; }
+.mgl-face svg { display: block; width: 100%; fill: none; stroke: var(--s); stroke-width: 2.5; stroke-linecap: round; overflow: visible; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--s) 70%, transparent)); transition: stroke 0.4s; }
+.mgl-face .ring { transform-origin: 60px 60px; animation: mgl-spin 14s linear infinite; }
+.mgl-face .r1 { stroke-dasharray: 60 22 8 22; stroke-width: 2; }
+.mgl-face .r2 { stroke-dasharray: 3 9; stroke-width: 2; opacity: 0.6; animation-direction: reverse; }
+.mgl[data-state='scan'] .ring { animation-duration: 1.4s; }
+.mgl-face .who { stroke-width: 3; fill: color-mix(in srgb, var(--s) 16%, transparent); transition: opacity 0.25s; }
+.mgl-face .tick,
+.mgl-face .cross { stroke-width: 7; stroke-dasharray: 130; stroke-dashoffset: 130; opacity: 0; }
+.mgl[data-state='ok'] .tick,
+.mgl[data-state='no'] .cross { opacity: 1; stroke-dashoffset: 0; transition: stroke-dashoffset 0.5s; }
+.mgl[data-state='ok'] .who,
+.mgl[data-state='no'] .who { opacity: 0.12; }
+@keyframes mgl-spin { to { transform: rotate(360deg); } }
+
+.mgl-name {
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #fff;
+}
+.mgl-bars { display: flex; gap: 2px; height: 26px; margin-top: 14px; opacity: 0.75; }
+.mgl-bars i { background: var(--s); transition: background 0.4s; }
+
+.mgl-scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -30%;
+  height: 30%;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--s) 32%, transparent));
+  border-bottom: 2px solid var(--s);
+  opacity: 0;
+}
+.mgl[data-state='scan'] .mgl-scan { opacity: 1; animation: mgl-scan 1s ease-in-out infinite alternate; }
+@keyframes mgl-scan { to { top: 100%; } }
+
+/* ----------------------------- Formulaire ----------------------------- */
+.mgl-form { display: flex; flex-direction: column; gap: 13px; min-width: 0; }
+.mgl-kicker { font-family: var(--font-mono); font-size: 0.62rem; letter-spacing: 0.28em; color: var(--s); transition: color 0.4s; }
+.mgl-form h2 { margin-top: -8px; font-size: 1.65rem; letter-spacing: 0.06em; color: #fff; text-shadow: 0 0 18px color-mix(in srgb, var(--s) 70%, transparent); }
+
+.mgl-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--s) 10%, transparent);
+  border-left: 3px solid var(--s);
+  border-radius: 3px;
+}
+.mgl-state i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--s); box-shadow: 0 0 10px var(--s); animation: mgl-blink 1.4s infinite; }
+.mgl-state b { display: block; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.14em; color: var(--s); }
+.mgl-state small { font-size: 0.78rem; color: var(--text); }
+@keyframes mgl-blink { 50% { opacity: 0.3; } }
+
+.mgl-field { position: relative; display: block; }
+.mgl-field span { display: block; margin-bottom: 5px; font-family: var(--font-mono); font-size: 0.62rem; letter-spacing: 0.18em; color: var(--text-soft); }
+.mgl-field input {
+  width: 100%;
+  padding: 12px 44px 12px 14px;
+  background: rgba(4, 6, 20, 0.8);
+  border: 1px solid color-mix(in srgb, var(--s) 40%, transparent);
+  border-radius: 6px;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.mgl-field input:focus { outline: none; border-color: var(--s); box-shadow: 0 0 0 3px color-mix(in srgb, var(--s) 22%, transparent); }
+.mgl-field input:disabled { opacity: 0.45; }
+.mgl-field input:-webkit-autofill { -webkit-text-fill-color: #fff; box-shadow: inset 0 0 0 99px #0b0d24; }
+.mgl-eye { position: absolute; right: 4px; bottom: 4px; width: 38px; height: 38px; background: none; border: 0; border-radius: 6px; color: #fff; font-size: 1rem; opacity: 0.5; cursor: pointer; }
+.mgl-eye:hover,
+.mgl-eye:focus-visible,
+.mgl-eye[aria-pressed='true'] { opacity: 1; outline: none; background: rgba(255, 255, 255, 0.08); }
+
+.mgl-go {
+  position: relative;
+  overflow: hidden;
+  margin-top: 4px;
+  padding: 14px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--s) 75%, #05071a), color-mix(in srgb, var(--s) 40%, #05071a));
+  border: 1px solid var(--s);
+  border-radius: 6px;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.2s;
+}
+.mgl-go::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 40%, rgba(255, 255, 255, 0.3), transparent 60%); transform: translateX(-100%); }
+.mgl-go:hover:enabled::after { transform: translateX(100%); transition: transform 0.7s; }
+.mgl-go:hover:enabled,
+.mgl-go:focus-visible { transform: translateY(-2px); box-shadow: 0 6px 24px color-mix(in srgb, var(--s) 45%, transparent); outline: none; }
+.mgl-go:disabled { cursor: wait; opacity: 0.75; }
+
+.mgl-later { align-self: center; padding: 4px 8px; background: none; border: 0; color: var(--text-soft); font-size: 0.78rem; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.mgl-later:hover,
+.mgl-later:focus-visible { color: #fff; outline: none; }
+.mgl-note { font-size: 0.72rem; line-height: 1.45; text-align: center; color: var(--text-soft); }
+
+/* ----------- Bouton qui ouvre le sas (en-tête du QG et du labo) ----------- */
+.mgl-open {
+  padding: 10px 16px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 80%, #05071a), color-mix(in srgb, var(--accent) 45%, #05071a));
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, #fff);
+  border-radius: 9px;
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent);
+  animation: mgl-call 2.4s ease-in-out infinite;
+}
+.mgl-open:hover,
+.mgl-open:focus-visible { filter: brightness(1.2); outline: none; }
+.mgl-open:disabled { opacity: 0.5; cursor: wait; }
+.mgl-open.on { background: rgba(10, 46, 36, 0.9); border-color: #3dffa8; color: #3dffa8; box-shadow: none; animation: none; }
+@keyframes mgl-call { 50% { box-shadow: 0 0 30px color-mix(in srgb, var(--accent) 85%, transparent); } }
+
+@media (max-width: 700px) {
+  .mgl { padding: 12px; }
+  .mgl-box { grid-template-columns: 1fr; gap: 18px; padding: 24px 18px 20px; }
+  .mgl-card-in { display: grid; grid-template-columns: 1fr 76px; align-items: center; padding: 12px 14px; }
+  .mgl-face { grid-column: 2; grid-row: 1 / span 2; width: 76px; margin: 0; }
+  .mgl-name { margin-top: 10px; text-align: left; }
+  .mgl-bars { display: none; }
+  .mgl-form h2 { font-size: 1.3rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mgl *,
+  .mgl[open] .mgl-box,
+  .mgl-open { animation: none !important; }
+}

@@ -2,18 +2,20 @@ import * as THREE from 'three';
 import gsap from 'gsap';
 import './places.css';
 import { createRoom } from './room-kit.js';
-import { getSchedule, getMissions, getTasks, setTaskDone, getAnnouncements, weekStart } from './data/hq-api.js';
+import { getMissions, getTasks, setTaskDone, getAnnouncements } from './data/hq-api.js';
+import { createSchedulePanel, SCHEDULE_HTML } from './schedule-panel.js';
+import { createMygesPanel } from './myges-panel.js';
+import { myges } from './data/myges.js';
 import { esc } from '../api.js';
 
 // =========================================================================
 // LE QUARTIER GÉNÉRAL
 // Au centre, une table de commandement projette un globe holographique
 // entouré d'orbites (une balise par mission). Autour, l'interface
-// holographique : emploi du temps, missions, tâches et infos importantes.
-// Les données viennent de data/hq-api.js (démo tant que l'API n'existe pas).
+// holographique : emploi du temps (schedule-panel.js), missions, tâches et
+// infos importantes. Les données viennent de data/hq-api.js (démo tant que
+// l'API n'existe pas). Même connexion MyGES qu'au labo (notes et supports).
 // =========================================================================
-
-const KIND_LABEL = { cours: 'COURS', td: 'TD', tp: 'TP', projet: 'PROJET', exam: 'ÉVALUATION' };
 
 // Écran holographique des consoles : courbes, barres et lignes de texte
 function consoleScreenTexture(color, seed) {
@@ -195,18 +197,17 @@ export function createHQ({ ship, root, onBack }) {
         <span class="place-kicker">DESTINATION // MISSIONS</span>
         <h1>QUARTIER GÉNÉRAL</h1>
       </div>
+      <button type="button" class="mgl-open"></button>
       <span class="place-badge" hidden>DONNÉES DE DÉMONSTRATION · API NON CONNECTÉE</span>
     </header>
     <div class="place-grid hq-grid">
-      <article class="holo-panel hq-schedule">
-        <h2><span>01</span> EMPLOI DU TEMPS</h2>
-        <div class="hq-week" role="tablist" aria-label="Jours de la semaine"></div>
-        <ol class="hq-slots" aria-live="polite"></ol>
-      </article>
+      ${SCHEDULE_HTML}
       <article class="holo-panel hq-missions">
         <h2><span>02</span> MISSIONS</h2>
         <ul class="hq-mission-list"></ul>
-        <h2 class="hq-sub"><span>03</span> TÂCHES</h2>
+      </article>
+      <article class="holo-panel hq-tasks">
+        <h2><span>03</span> TÂCHES</h2>
         <ul class="hq-task-list"></ul>
       </article>
       <article class="holo-panel hq-infos">
@@ -217,14 +218,9 @@ export function createHQ({ ship, root, onBack }) {
   root.appendChild(ui);
   ui.querySelector('.place-back').addEventListener('click', onBack);
   const badge = ui.querySelector('.place-badge');
-  const weekEl = ui.querySelector('.hq-week');
-  const slotsEl = ui.querySelector('.hq-slots');
   const missionsEl = ui.querySelector('.hq-mission-list');
   const tasksEl = ui.querySelector('.hq-task-list');
   const infosEl = ui.querySelector('.hq-info-list');
-
-  let schedule = [];
-  let dayIndex = Math.min(4, Math.max(0, (new Date().getDay() + 6) % 7));
 
   const fmtDue = (iso) => {
     const d = new Date(`${iso}T12:00:00`);
@@ -232,36 +228,6 @@ export function createHQ({ ship, root, onBack }) {
     const label = d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
     return { label, days };
   };
-
-  function renderDay() {
-    weekEl.innerHTML = schedule
-      .map((d, i) => `<button type="button" role="tab" aria-selected="${i === dayIndex}" data-i="${i}">${esc(d.day.slice(0, 3).toUpperCase())}</button>`)
-      .join('');
-    const slots = schedule[dayIndex]?.slots || [];
-    slotsEl.innerHTML = slots.length
-      ? slots
-          .map(
-            (s) => `
-        <li class="hq-slot kind-${esc(s.kind)}">
-          <span class="hq-time">${esc(s.start)}<i>${esc(s.end)}</i></span>
-          <span class="hq-slot-body"><b>${esc(s.title)}</b><small>${esc(s.place || '')}</small></span>
-          <span class="hq-kind">${esc(KIND_LABEL[s.kind] || s.kind || '')}</span>
-        </li>`
-          )
-          .join('')
-      : '<li class="hq-empty">Aucun créneau ce jour-là.</li>';
-  }
-  weekEl.addEventListener('click', (e) => {
-    const b = e.target.closest('button[data-i]');
-    if (!b) return;
-    dayIndex = Number(b.dataset.i);
-    renderDay();
-    const n = schedule[dayIndex]?.slots?.length || 0;
-    const day = schedule[dayIndex]?.day || 'ce jour';
-    if (n === 0) novaSay(`${day} : rien de prévu ! Repos ? 😴`, 'happy');
-    else if (n >= 4) novaSay(`${day} chargé : ${n} créneaux. Courage 💪`, 'surprised');
-    else novaSay(`${day} : ${n} créneau${n > 1 ? 'x' : ''}, tranquille 😌`, 'happy');
-  });
 
   function renderTasks(tasks) {
     tasksEl.innerHTML = tasks
@@ -299,13 +265,22 @@ export function createHQ({ ship, root, onBack }) {
     room.nova.say(text, duration);
   }
 
+  const DEMO_LABEL = badge.textContent;
+  let othersDemo = true;
+  const schedule = createSchedulePanel({ ui, say: novaSay, onChange: () => syncBadge() });
+  const mygesPanel = createMygesPanel({ ui, root, say: novaSay, onSession: () => schedule.load() });
+  function syncBadge() {
+    badge.hidden = !(othersDemo || schedule.demo);
+    badge.textContent = myges.connected && !schedule.demo ? 'EMPLOI DU TEMPS : MYGES · LE RESTE EST EN DÉMONSTRATION' : DEMO_LABEL;
+  }
+
   async function load() {
-    slotsEl.innerHTML = '<li class="hq-empty">Réception des données…</li>';
+    mygesPanel.enter();
+    schedule.load();
     try {
-      const [s, m, t, a] = await Promise.all([getSchedule(weekStart()), getMissions(), getTasks(), getAnnouncements()]);
-      badge.hidden = !(s.demo || m.demo || t.demo || a.demo);
-      schedule = s.items;
-      renderDay();
+      const [m, t, a] = await Promise.all([getMissions(), getTasks(), getAnnouncements()]);
+      othersDemo = m.demo || t.demo || a.demo;
+      syncBadge();
       missionsEl.innerHTML = m.items
         .map((x) => {
           const due = fmtDue(x.due);
@@ -324,7 +299,7 @@ export function createHQ({ ship, root, onBack }) {
         .map((x) => `<div class="hq-info level-${esc(x.level)}"><b>${esc(x.title)}</b><p>${esc(x.text)}</p></div>`)
         .join('');
     } catch {
-      slotsEl.innerHTML = '<li class="hq-empty">Liaison avec le QG impossible. Réessaie plus tard.</li>';
+      missionsEl.innerHTML = '<li class="hq-empty">Liaison avec le QG impossible. Réessaie plus tard.</li>';
     }
   }
 
@@ -349,12 +324,13 @@ export function createHQ({ ship, root, onBack }) {
     room.playEntry();
     gsap.fromTo(ui.querySelectorAll('.holo-panel'), { opacity: 0, y: 30, scale: 0.96 }, { opacity: 1, y: 0, scale: 1, duration: 0.7, stagger: 0.12, delay: 0.5, ease: 'power3.out' });
     setTimeout(() => {
-      room.nova.say('Bienvenue au QG ! Ici on suivra l’emploi du temps et les missions 🛰️', 5000);
+      room.nova.say('Bienvenue au QG ! Emploi du temps et missions, tout est là 🛰️', 5000);
       room.nova.setMood('happy', 3);
     }, 1400);
   }
 
   function leave() {
+    mygesPanel.leave();
     ui.classList.remove('open');
   }
 

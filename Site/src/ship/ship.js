@@ -203,11 +203,11 @@ export async function createShip({ onCommand }) {
         camera: places[id].camera,
         canvas,
         isActive: () => visible && current === id,
-        hoverLines: id === 'qg' ? ['Besoin d’aide pour les missions ? 🛰️'] : ['Tu cherches un cours ? Je connais la bibliothèque par cœur 📚'],
+        hoverLines: id === 'qg' ? ['Besoin d’aide pour les missions ? 🛰️'] : ['Tu cherches un cours ? Regarde dans les supports de cours 📚'],
         idleLines:
           id === 'qg'
             ? ['Une mission par jour et le semestre est plié 💪', 'Coche tes tâches, ça fait du bien ✅', 'Le globe tourne, et nous on bosse 🌍']
-            : ['Les cristaux brillent plus fort quand on révise 🔮', 'Utilise la recherche, ça va plus vite 🔎', 'Pas touche aux cuves sans blouse 🥼']
+            : ['Les cristaux brillent plus fort quand on révise 🔮', 'Utilise la recherche, ça va plus vite 🔎', 'Pense à regarder tes notes 📊']
       });
     }
     return places[id];

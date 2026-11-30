@@ -3,14 +3,18 @@ import gsap from 'gsap';
 import './places.css';
 import { createRoom } from './room-kit.js';
 import { CATEGORIES, getResources, getSamples } from './data/lab-api.js';
+import { coursesHTML, createMygesPanel, currentSemester, notesHTML, semesterOf, semestersIn, wireCourses } from './myges-panel.js';
+import { myges } from './data/myges.js';
 import { esc } from '../api.js';
 
 // =========================================================================
 // LE LABORATOIRE
-// Au fond, des cuves de confinement où flottent les échantillons ramassés
+// Au fond, des cuves de confinement : le décor des notes
 // (les futures notes). Au centre, une paillasse projette une double hélice
-// holographique. Interface : bibliothèque de ressources pédagogiques et
-// bouton « VOIR LES ÉCHANTILLONS RAMASSÉS ».
+// holographique. Interface : supports de cours, bouton « VOIR MES NOTES »
+// et connexion MyGES.
+// Connecté à MyGES : vrais supports de cours et vraies notes, avec un bouton
+// par semestre.
 // =========================================================================
 
 const FORMAT_ICON = { PDF: '📄', Diapos: '🖥️', ZIP: '🗜️', Web: '🌐' };
@@ -166,11 +170,13 @@ export function createLab({ ship, root, onBack }) {
         <span class="place-kicker">DESTINATION // LABORATOIRE</span>
         <h1>RESSOURCES PÉDAGOGIQUES</h1>
       </div>
+      <button type="button" class="mgl-open"></button>
       <span class="place-badge" hidden>DONNÉES DE DÉMONSTRATION · API NON CONNECTÉE</span>
     </header>
     <div class="lab-grid">
       <article class="holo-panel lab-library">
-        <h2><span>01</span> BIBLIOTHÈQUE</h2>
+        <h2><span>01</span> SUPPORTS DE COURS</h2>
+        <div class="sem-tabs" role="tablist" aria-label="Semestre des cours" hidden></div>
         <div class="lab-tools">
           <div class="lab-tabs" role="tablist" aria-label="Catégories">
             ${CATEGORIES.map((c, i) => `<button type="button" role="tab" data-cat="${c.id}" aria-selected="${i === 0}">${esc(c.label)}</button>`).join('')}
@@ -180,9 +186,10 @@ export function createLab({ ship, root, onBack }) {
         <ul class="lab-list" aria-live="polite"></ul>
       </article>
       <div class="lab-side">
-        <button type="button" class="lab-samples-btn" aria-expanded="false"><i aria-hidden="true">🧪</i> VOIR LES ÉCHANTILLONS RAMASSÉS</button>
+        <button type="button" class="lab-samples-btn" aria-expanded="false"><i aria-hidden="true">📊</i> VOIR MES NOTES</button>
         <article class="holo-panel lab-samples" hidden>
-          <h2><span>02</span> ÉCHANTILLONS RAMASSÉS</h2>
+          <h2><span>02</span> NOTES</h2>
+          <div class="sem-tabs" role="tablist" aria-label="Semestre des notes" hidden></div>
           <div class="lab-samples-body"></div>
         </article>
       </div>
@@ -200,10 +207,92 @@ export function createLab({ ship, root, onBack }) {
   let searchTimer = null;
   const boost = { v: 0 };
 
+  // ---- MyGES : connexion, supports et notes ----
+  let resourcesDemo = true;
+  const mygesPanel = createMygesPanel({ ui, root, say: novaSay, onSession });
+  let courses = null; // cours MyGES de l'élève connecté (null : pas chargés)
+  let notes = null;
+  let semester = null; // semestre affiché, commun aux notes et aux supports
+  const semEls = [...ui.querySelectorAll('.sem-tabs')];
+  function syncSemesters() {
+    const list = semestersIn([...(courses || []), ...(notes || [])]);
+    if (!list.includes(semester)) semester = currentSemester(list);
+    const html = list
+      .map((n) => `<button type="button" role="tab" data-sem="${n}" aria-selected="${n === semester}">SEMESTRE ${n}</button>`)
+      .join('');
+    semEls[0].hidden = !courses;
+    semEls[1].hidden = !notes;
+    semEls.forEach((el) => {
+      if (el.innerHTML !== html) el.innerHTML = html;
+    });
+  }
+  // Un élément sans semestre connu reste visible dans tous les semestres
+  const inSemester = (x) => [null, semester].includes(semesterOf(x));
+  semEls.forEach((el) => el.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-sem]');
+    if (!b || Number(b.dataset.sem) === semester) return;
+    semester = Number(b.dataset.sem);
+    syncSemesters();
+    if (courses) showCourses();
+    if (notes) showNotes();
+    novaSay(`Semestre ${semester} !`, 'happy', 1800);
+  }));
+  function showCourses() {
+    const q = norm(search.value.trim());
+    const found = courses.filter((c) => inSemester(c) && norm(`${c.nom} ${c.prof}`).includes(q));
+    list.innerHTML = found.length || !q ? coursesHTML(found) : '<li class="hq-empty">Aucun cours trouvé.</li>';
+  }
+  function showNotes() {
+    samplesBody.innerHTML = `<div class="myges-list">${notesHTML(notes.filter(inSemester))}</div>`;
+  }
+  let resourcesCall = 0;
+  let samplesCall = 0;
+  // Connexion ou déconnexion : on ne garde rien de l'élève précédent
+  function onSession() {
+    courses = null;
+    notes = null;
+    semester = null;
+    samplesCall++;
+    syncSemesters();
+    tabs.hidden = myges.connected; // les catégories ne servent qu'à la démo
+    search.placeholder = myges.connected ? 'Rechercher un de tes cours…' : 'Rechercher un cours, un document…';
+    samplesBody.innerHTML = '';
+    loadResources();
+    if (!samplesPanel.hidden) loadSamples();
+  }
+  const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  wireCourses(list, () => mygesPanel.refresh());
+  function syncBadge() {
+    badge.hidden = !resourcesDemo;
+  }
+
   async function loadResources() {
+    const id = ++resourcesCall;
+    list.classList.toggle('myges-list', myges.connected);
+    if (myges.connected) {
+      try {
+        if (!courses) {
+          list.innerHTML = '<li class="hq-empty">Réception de tes supports…</li>';
+          const loaded = await myges.courses();
+          if (id !== resourcesCall) return;
+          courses = loaded;
+          syncSemesters();
+        }
+        showCourses();
+      } catch (e) {
+        if (id !== resourcesCall) return;
+        list.innerHTML = `<li class="hq-empty">${esc(e.message)}</li>`;
+        if (e.status === 401) mygesPanel.refresh();
+      }
+      resourcesDemo = false;
+      syncBadge();
+      return;
+    }
     try {
       const r = await getResources({ category, q: search.value });
-      badge.hidden = !r.demo;
+      if (id !== resourcesCall) return;
+      resourcesDemo = r.demo;
+      syncBadge();
       list.innerHTML = r.items.length
         ? r.items
             .map(
@@ -222,7 +311,7 @@ export function createLab({ ship, root, onBack }) {
             .join('')
         : '<li class="hq-empty">Aucune ressource trouvée.</li>';
     } catch {
-      list.innerHTML = '<li class="hq-empty">Bibliothèque injoignable. Réessaie plus tard.</li>';
+      list.innerHTML = '<li class="hq-empty">Supports de cours injoignables. Réessaie plus tard.</li>';
     }
   }
   tabs.addEventListener('click', (e) => {
@@ -232,7 +321,7 @@ export function createLab({ ship, root, onBack }) {
     tabs.querySelectorAll('button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
     loadResources();
     const TAB_LINES = {
-      tout: ['Toute la bibliothèque, rien que ça 📚', 'happy'],
+      tout: ['Tous les supports, rien que ça 📚', 'happy'],
       cours: ['Les cours ! Mon rayon préféré 🤓', 'love'],
       documents: ['Les documents officiels, rangés au millimètre 🗂️', 'happy'],
       supports: ['Les supports de TD : on met les mains dans le cambouis 🔧', 'surprised'],
@@ -245,7 +334,7 @@ export function createLab({ ship, root, onBack }) {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(async () => {
       await loadResources();
-      const found = list.querySelectorAll('.lab-card').length;
+      const found = list.querySelectorAll('.lab-card, .myges-course').length;
       if (search.value.trim().length >= 3) {
         if (found) novaSay(`J’ai trouvé ${found} résultat${found > 1 ? 's' : ''} 🔎`, 'wow', 2500);
         else novaSay('Rien trouvé… essaie un autre mot ? 🤔', 'sad', 2800);
@@ -270,30 +359,57 @@ export function createLab({ ship, root, onBack }) {
     if (!open) return;
     room.nova.setMood('wow', 2);
     gsap.fromTo(samplesPanel, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power3.out' });
-    samplesBody.innerHTML = '<div class="hq-empty">Analyse des cuves…</div>';
+    loadSamples();
+  }
+
+  async function loadSamples() {
+    const id = ++samplesCall;
+    samplesPanel.classList.toggle('wide', myges.connected); // tableau large
+    samplesBody.innerHTML = '<div class="hq-empty">Chargement des notes…</div>';
+    if (myges.connected) {
+      try {
+        const loaded = await myges.grades();
+        if (id !== samplesCall) return;
+        notes = loaded;
+        syncSemesters();
+        showNotes();
+        if (courses) showCourses();
+        novaSay('Tes notes sont là ! Respire un grand coup 📊', 'surprised');
+      } catch (e) {
+        if (id !== samplesCall) return;
+        samplesBody.innerHTML = `<div class="hq-empty">${esc(e.message)}</div>`;
+        if (e.status === 401) mygesPanel.refresh();
+      }
+      return;
+    }
     const s = await getSamples().catch(() => ({ connected: false, items: [] }));
+    if (id !== samplesCall) return;
     if (!s.connected) {
       samplesBody.innerHTML = `
         <div class="lab-locked">
           <div class="lab-lock-icon" aria-hidden="true">🔒</div>
-          <b>Canal des notes pas encore relié</b>
-          <p>Chaque échantillon de ces cuves deviendra une note dès que l’API sera branchée : matière, note, coefficient et date.</p>
+          <b>Notes verrouillées</b>
+          <p>Connecte-toi à MyGES pour voir tes notes.</p>
+          <button type="button" class="myges-locked">🔐 Connexion MyGES</button>
           <div class="lab-skeleton" aria-hidden="true"><span></span><span></span><span></span></div>
         </div>`;
-      room.nova.say('Les cuves sont prêtes, il manque juste le câble vers les notes 🔌', 4500);
+      room.nova.say('Connecte-toi à MyGES et je te montre tes notes 🔐', 4500);
       room.nova.setMood('sad', 3);
       return;
     }
     samplesBody.innerHTML = s.items.length
       ? `<table class="lab-sample-table">
-          <thead><tr><th>MATIÈRE</th><th>ÉCHANTILLON</th><th>NOTE</th><th>COEF</th></tr></thead>
+          <thead><tr><th>MATIÈRE</th><th>ÉVALUATION</th><th>NOTE</th><th>COEF</th></tr></thead>
           <tbody>${s.items
             .map((n) => `<tr><td>${esc(n.module)}</td><td>${esc(n.label)}</td><td>${esc(n.value)} / ${esc(n.max ?? 20)}</td><td>${esc(n.coef ?? 1)}</td></tr>`)
             .join('')}</tbody>
         </table>`
-      : '<div class="hq-empty">Aucun échantillon pour le moment.</div>';
+      : '<div class="hq-empty">Aucune note pour le moment.</div>';
   }
   samplesBtn.addEventListener('click', showSamples);
+  samplesBody.addEventListener('click', (e) => {
+    if (e.target.closest('.myges-locked')) mygesPanel.open();
+  });
 
   // ---- Animation ----
   function update(delta, t) {
@@ -310,13 +426,15 @@ export function createLab({ ship, root, onBack }) {
 
   function enter() {
     ui.classList.add('open');
+    mygesPanel.enter(); // d'abord : efface les données si le compte a changé
     loadResources();
     room.playEntry();
     gsap.fromTo(ui.querySelectorAll('.lab-library, .lab-samples-btn'), { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.7, stagger: 0.15, delay: 0.5, ease: 'power3.out' });
-    setTimeout(() => room.nova.say('Bienvenue au labo ! Les cours sont dans la bibliothèque 📚', 5000), 1400);
+    setTimeout(() => room.nova.say('Bienvenue au labo ! Tes supports de cours et tes notes sont ici 📚', 5000), 1400);
   }
 
   function leave() {
+    mygesPanel.leave();
     ui.classList.remove('open');
   }
 

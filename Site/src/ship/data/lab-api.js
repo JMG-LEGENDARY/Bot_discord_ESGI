@@ -1,7 +1,7 @@
 import { apiGet, ENDPOINTS, isConnected } from './api-config.js';
 
 // =========================================================================
-// DONNÉES DU LABORATOIRE : ressources pédagogiques et échantillons (notes)
+// DONNÉES DU LABORATOIRE : supports de cours et notes
 // =========================================================================
 
 export const CATEGORIES = [

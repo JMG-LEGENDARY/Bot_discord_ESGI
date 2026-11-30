@@ -1,4 +1,5 @@
 import { apiGet, apiSend, ENDPOINTS, isConnected } from './api-config.js';
+import { myges } from './myges.js';
 
 // =========================================================================
 // DONNÉES DU QUARTIER GÉNÉRAL
@@ -14,7 +15,9 @@ export function weekStart(date = new Date()) {
   const d = new Date(date);
   const day = (d.getDay() + 6) % 7;
   d.setDate(d.getDate() - day);
-  return d.toISOString().slice(0, 10);
+  // Date locale : toISOString() donnerait la veille juste après minuit
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
 }
 
 // ---- Exemples affichés tant que l'API n'existe pas ----
@@ -77,8 +80,10 @@ function demoTasks() {
  * Emploi du temps de la semaine.
  * Format : items = [{ day: 'Lundi', slots: [{ start, end, title, place, kind }] }]
  * kind : cours | td | tp | projet | exam
+ * Élève connecté à MyGES : son vrai emploi du temps (voir myges.js).
  */
 export async function getSchedule(week = weekStart()) {
+  if (myges.connected) return { demo: false, items: await myges.schedule(week) };
   if (isConnected()) return { demo: false, items: await apiGet(ENDPOINTS.schedule, { semaine: week }) };
   return { demo: true, items: DAYS.map((day, i) => ({ day, slots: DEMO_SCHEDULE[i] })) };
 }

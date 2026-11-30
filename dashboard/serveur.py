@@ -26,6 +26,7 @@ ICI = Path(__file__).resolve().parent
 RACINE = ICI.parent
 sys.path.insert(0, str(ICI))
 
+import myges  # noqa: E402
 from discord_api import DemoDiscord, DiscordAPI, avatar_url, est_admin_discord, nom_affiche  # noqa: E402
 from donnees import MATIERES, RANGS, RANGS_GESTION, TYPES, Base, ErreurDonnees, creer_base_demo  # noqa: E402
 
@@ -390,6 +391,8 @@ def creer_app():
     app.router.add_delete("/api/serveurs/{guild:\\d+}/{type:devoirs|evaluations}/{id:\\d+}", supprimer)
     app.router.add_put("/api/serveurs/{guild:\\d+}/classes", definir_classes)
     app.router.add_put("/api/serveurs/{guild:\\d+}/rangs/{user:\\d+}", definir_rang)
+    # Liaison MyGES (emploi du temps de l'élève, dans le QG du vaisseau)
+    myges.installer(app)
     # En production, ce serveur sert aussi le site construit (Site/dist)
     app.router.add_get("/", accueil)
     if DOSSIER_SITE.exists():
