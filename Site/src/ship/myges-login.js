@@ -104,8 +104,22 @@ export function createMygesLogin({ root, onConnected, say }) {
     el.showModal();
     sfx.portal();
     (myges.available ? identifiant.value ? pass : identifiant : go).focus();
+    if (!myges.available) retryLink();
+  }
+  // Liaison coupée : on réessaie tout seul tant que le sas est ouvert
+  let retry = null;
+  async function retryLink() {
+    clearTimeout(retry);
+    await myges.check();
+    if (!el.open || busy || el.dataset.state !== 'off') return;
+    if (myges.connected) close();
+    else if (myges.available) {
+      setState('ready');
+      (identifiant.value ? pass : identifiant).focus();
+    } else retry = setTimeout(retryLink, 3000);
   }
   function close() {
+    clearTimeout(retry);
     if (el.open) el.close();
   }
 
@@ -166,6 +180,7 @@ export function createMygesLogin({ root, onConnected, say }) {
     } catch (err) {
       busy = false;
       setState(err.status === 0 ? 'off' : 'no', err.message);
+      if (err.status === 0) retryLink();
       sfx.hurt();
       say(err.status === 0 ? 'La liaison est coupée… 📡' : 'Hmm, l’accès est refusé… 😕', 'sad');
       if (err.status !== 0) pass.focus();

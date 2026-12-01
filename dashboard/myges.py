@@ -96,8 +96,14 @@ def lieu(creneau):
     return ", ".join(salles) or str(creneau.get("modality") or "")
 
 
+def obligatoire(*noms):
+    """Vrai cours : son nom commence par S1, S2… ou c'est le cours ATRE.
+    Le reste de l'agenda MyGES (événements, ateliers…) est optionnel."""
+    return any(isinstance(n, str) and re.match(r"\s*(s\d{1,2}|atre)\b", n, re.I) for n in noms)
+
+
 def semaine_depuis_agenda(creneaux, lundi):
-    """Format attendu par le QG : [{day, slots: [{start, end, title, place, kind}]}]."""
+    """Format attendu par le QG : [{day, slots: [{start, end, title, place, kind, optional}]}]."""
     par_jour = {lundi + timedelta(days=i): [] for i in range(7)}
     for c in creneaux:
         if not isinstance(c, dict):
@@ -115,6 +121,7 @@ def semaine_depuis_agenda(creneaux, lundi):
             "title": str(c.get("name") or discipline.get("name") or "Créneau"),
             "place": lieu(c),
             "kind": genre(c.get("type"), c.get("name")),
+            "optional": not obligatoire(c.get("name"), discipline.get("name")),
         })
     semaine = []
     for i, (jour, slots) in enumerate(sorted(par_jour.items())):
@@ -185,12 +192,6 @@ def nom_fichier(f):
     if ext and not nom.casefold().endswith("." + ext.casefold()):
         nom += "." + ext
     return nom
-
-
-def forme(adresse):
-    """Forme d'une adresse pour le journal : site et début du chemin, sans numéro."""
-    u = urlsplit(adresse)
-    return f"{u.netloc}{re.sub(r'[0-9]+', 'N', '/'.join(u.path.split('/')[:4]))}"
 
 
 def cours_lisibles(liste):
@@ -481,7 +482,6 @@ def installer(app):
         bruts = [f for f in await client.liste(s["jeton"], chemin) if isinstance(f, dict)]
         types = sorted({f"{c}={type(v).__name__}{'' if v else ' vide'}" for f in bruts for c, v in f.items()})
         print(f"[myges] fichiers, types des champs : {types}")
-        print(f"[myges] liens des fichiers : {sorted({(rel, forme(h)) for f in bruts for rel, h in liens_de(f)})[:8]}")
         for f in bruts:
             nom = nom_fichier(f)
             liens = [h for _, h in liens_de(f)]

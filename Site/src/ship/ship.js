@@ -38,7 +38,7 @@ export async function createShip({ onCommand }) {
 
   // ---- Choix de la destination, puis autopilote ou leviers ----
   // Les boutons (LA TOUR, MISSIONS, LABORATOIRE) choisissent la cible.
-  // Ensuite : engager l'autopilote (second appui, Entrée) ou prendre les
+  // Ensuite : engager l'autopilote (second appui, NOVA, Entrée) ou prendre les
   // leviers (pilotage manuel : le mini-jeu mène à cette cible).
   let target = null;
   function setTarget(id) {
@@ -107,8 +107,8 @@ export async function createShip({ onCommand }) {
     setTarget(id);
     cockpit.press(id);
     sfx.confirm();
-    // L'autopilote, c'est NOVA : on clique sur elle
-    cockpit.nova.say(`Cap sur ${DESTINATIONS[id].name} ! 🚀 Appuie sur moi si tu veux l’autopilote 😊👉 … ou prends les leviers 🕹️`, 9000);
+    // Second appui (ou clic sur NOVA) : autopilote
+    cockpit.nova.say(`Cap sur ${DESTINATIONS[id].name} ! 🚀 Réappuie sur le même bouton et je conduis 😊 … ou prends les leviers 🕹️`, 9000);
     cockpit.nova.setMood('wow', 2.5);
   }
 
@@ -125,7 +125,7 @@ export async function createShip({ onCommand }) {
   window.addEventListener('keydown', startMusic);
   // NOVA aime la musique : elle réagit au nouveau morceau (de temps en temps)
   music.onTrack = (tr) => {
-    if (!visible || current !== 'cockpit') return;
+    if (!visible || current !== 'cockpit' || target) return; // ne couvre pas la consigne
     novaCockpit.react(`♪ « ${tr.title} » ! J’adore ce morceau 🎶`, 'love', { key: 'track', cooldown: 90000, duration: 4000 });
   };
 

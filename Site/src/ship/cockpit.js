@@ -587,6 +587,49 @@ export function createCockpit(ship) {
   const hitTargets = [];
   // Bouton « ENGAGER » : lance l'autopilote vers la destination choisie
   const ENGAGE = { id: 'engage', command: 'AUTOPILOTE', name: 'ENGAGER', color: '#3dffa8', hdr: [0.3, 1.5, 0.8] };
+  function createAgainTexture(color) {
+    const c = document.createElement('canvas');
+    c.width = 600;
+    c.height = 210;
+    const g = c.getContext('2d');
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const draw = () => {
+      g.clearRect(0, 0, 600, 210);
+      g.fillStyle = 'rgba(6, 8, 26, 0.94)';
+      g.strokeStyle = color;
+      g.lineWidth = 6;
+      // Bulle avec une pointe vers le bouton
+      g.beginPath();
+      g.moveTo(24, 8);
+      g.lineTo(576, 8);
+      g.quadraticCurveTo(592, 8, 592, 24);
+      g.lineTo(592, 152);
+      g.quadraticCurveTo(592, 168, 576, 168);
+      g.lineTo(330, 168);
+      g.lineTo(300, 202);
+      g.lineTo(270, 168);
+      g.lineTo(24, 168);
+      g.quadraticCurveTo(8, 168, 8, 152);
+      g.lineTo(8, 24);
+      g.quadraticCurveTo(8, 8, 24, 8);
+      g.closePath();
+      g.fill();
+      g.stroke();
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.font = '700 62px "Space Grotesk", sans-serif';
+      g.fillStyle = '#ffffff';
+      g.fillText('RÉAPPUIE ICI', 300, 60);
+      g.font = '700 42px "JetBrains Mono", monospace';
+      g.fillStyle = color;
+      g.fillText('▶ AUTOPILOTE', 300, 124);
+      tex.needsUpdate = true;
+    };
+    draw();
+    document.fonts?.ready.then(draw);
+    return tex;
+  }
   function addButton(id, phi, r, size) {
     const d = DESTINATIONS[id] || ENGAGE;
     const group = new THREE.Group();
@@ -653,10 +696,19 @@ export function createCockpit(ship) {
     base.multiplyScalar(0.8 / lum(base));
     const capK = 0.32 / Math.max(0.2, lum(capColor));
     glows.add(ring, new THREE.Vector3(0, 0, 0), base.toArray().map((v) => v * 0.6), 0.05);
-    buttons[id] = { group, cap, capMat, ringMat, ring, hover: 0, press: 0, base, capK };
+    // Destination choisie : cette bulle dit de réappuyer pour l'autopilote
+    const again = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: createAgainTexture(d.color), transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 })
+    );
+    const w = id === 'labo' ? 0.2 : 0.27; // le plus près du pilote : plus petite, sinon elle sort de l'écran
+    again.scale.set(w, w * 0.35, 1);
+    again.renderOrder = 20;
+    again.visible = false;
+    group.add(again);
+    buttons[id] = { group, cap, capMat, ringMat, ring, hover: 0, press: 0, base, capK, again };
   }
-  // Les trois destinations à gauche (l'autopilote, c'est NOVA : on clique
-  // sur elle). À droite : musique et son.
+  // Les trois destinations à gauche : un appui choisit le cap, un second
+  // lance l'autopilote (cliquer sur NOVA marche aussi). À droite : musique et son.
   addButton('esgi-bot', Math.PI + 0.57, 0.98, 0.052);
   addButton('qg', Math.PI + 0.77, 0.98, 0.052);
   addButton('labo', Math.PI + 0.97, 0.98, 0.052);
@@ -983,13 +1035,13 @@ export function createCockpit(ship) {
       const blink = Math.floor(t * 2.5) % 2;
       ctx.fillStyle = blink ? '#ffffff' : col;
       ctx.textAlign = 'right';
-      ctx.fillText(status.selected ? 'SAUT EN COURS ▶▶' : locked ? 'AUTOPILOTE OU LEVIERS' : `[ ${d.command} ]`, w - 50, h - 70);
+      ctx.fillText(status.selected ? 'SAUT EN COURS ▶▶' : locked ? (id === 'jeu' ? '[ MODE ARCADE ]' : '▶ RÉAPPUIE') : `[ ${d.command} ]`, w - 50, h - 70);
       ctx.textAlign = 'left';
     } else {
       ctx.font = '500 24px "JetBrains Mono", monospace';
       ctx.fillStyle = 'rgba(169,179,214,0.85)';
       ctx.fillText('LA TOUR · MISSIONS · LABORATOIRE', 380, 300);
-      ctx.fillText('puis autopilote ou leviers de pilotage', 380, 336);
+      ctx.fillText('1 appui : le cap · 2 appuis : autopilote', 380, 336);
     }
     if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
     ctx.globalAlpha = 1;
@@ -1173,6 +1225,11 @@ export function createCockpit(ship) {
         });
         b.capMat.emissiveIntensity = 0.12 + b.hover * 0.4;
       } else {
+        const ask = status.target === id && !status.selected && enabled ? 1 : 0;
+        const m = b.again.material;
+        m.opacity += (ask - m.opacity) * (1 - Math.exp(-delta * 9));
+        b.again.visible = m.opacity > 0.02;
+        b.again.position.y = 0.17 + (REDUCED_MOTION ? 0 : Math.sin(t * 4) * 0.008);
         b.cap.position.y = 0.045 + b.hover * 0.006 - b.press * 0.022;
         b.capMat.emissiveIntensity = (0.45 + b.hover * 0.5) * (b.capK || 1) * status.power;
       }

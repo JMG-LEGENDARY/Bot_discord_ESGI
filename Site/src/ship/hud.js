@@ -10,6 +10,8 @@ import { saveLiteMode } from './util.js';
 // (clavier : 1, 2, 3 et M).
 // =========================================================================
 
+const HINT = 'Appuie sur une destination à gauche · 2 appuis : autopilote · ou prends les leviers';
+
 export function createHud(root, { music, onCommand, onHover, onLite, liteOn }) {
   const el = document.createElement('div');
   el.className = 'ship-hud';
@@ -44,10 +46,10 @@ export function createHud(root, { music, onCommand, onHover, onLite, liteOn }) {
       <div class="sh-announce-title"></div>
       <div class="sh-announce-sub"></div>
     </div>
-    <div class="sh-hint">Choisis une destination à gauche, puis clique sur NOVA pour l’autopilote ou prends les leviers</div>
+    <div class="sh-hint">${HINT}</div>
     <div class="sh-go" hidden>
       <span class="sh-go-target"></span>
-      <button type="button" class="sh-go-btn" data-cmd="engage"><kbd>ENTRÉE</kbd> AUTOPILOTE (NOVA)</button>
+      <button type="button" class="sh-go-btn" data-cmd="engage"><kbd>ENTRÉE</kbd> AUTOPILOTE</button>
       <button type="button" class="sh-go-btn manual" data-cmd="jeu"><kbd>M</kbd> PRENDRE LES LEVIERS</button>
     </div>
     <nav class="sh-nav" aria-label="Destinations du vaisseau">
@@ -186,8 +188,8 @@ export function createHud(root, { music, onCommand, onHover, onLite, liteOn }) {
       el.classList.toggle('has-target', Boolean(dest));
       // Consigne sous le tableau de bord : la cible, puis quoi faire
       hintEl.innerHTML = dest
-        ? `CAP SUR <b style="color:${dest.color}">${dest.name}</b> · clique sur NOVA pour l’autopilote, ou prends les leviers`
-        : 'Choisis une destination à gauche, puis clique sur NOVA pour l’autopilote ou prends les leviers';
+        ? `CAP SUR <b style="color:${dest.color}">${dest.name}</b> · réappuie sur son bouton : autopilote · ou prends les leviers`
+        : HINT;
       if (dest) {
         goTarget.innerHTML = `CAP SUR <b style="color:${dest.color}">${dest.name}</b>`;
         go.style.setProperty('--c', dest.color);

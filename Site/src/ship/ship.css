@@ -324,8 +324,12 @@ html.ship-mode #companion-bubble {
   transform: translateX(-50%);
   font-family: var(--font-mono);
   font-size: 0.66rem;
-  letter-spacing: 0.14em;
-  color: var(--text-dim);
+  letter-spacing: 0.08em;
+  padding: 7px 14px;
+  background: rgba(6, 8, 26, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  color: #dbe6ff;
   white-space: nowrap;
   animation: sh-hint 1s 4s ease both;
 }
@@ -336,6 +340,7 @@ html.ship-mode #companion-bubble {
 }
 
 .ship-hud.locked .sh-hint {
+  animation: none; /* sinon la fin de l’animation garde la consigne visible */
   opacity: 0;
 }
 
