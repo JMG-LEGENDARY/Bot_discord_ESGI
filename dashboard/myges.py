@@ -11,6 +11,7 @@ Règles de sécurité de ce module :
 """
 import asyncio
 import base64
+import html
 import math
 import mimetypes
 import os
@@ -188,10 +189,38 @@ def nom_fichier(f):
         candidats.append(unquote(urlsplit(fichier).path).replace("\\", "/").rsplit("/", 1)[-1])
     candidats.append(f.get("type"))
     nom = next((c.strip() for c in candidats if isinstance(c, str) and c.strip()), "Document")
+    nom = html.unescape(nom)  # MyGES écrit parfois « &eacute; » au lieu de « é »
     ext = str(f.get("extension") or "").strip().lstrip(".")
     if ext and not nom.casefold().endswith("." + ext.casefold()):
         nom += "." + ext
     return nom
+
+
+def documents_annuels(resultat):
+    """Documents annuels bruts : MyGES renvoie une liste, parfois
+    {annualDocuments: [], documents: []}."""
+    if resultat is None:
+        return []
+    if isinstance(resultat, dict):
+        listes = [resultat[c] for c in ("annualDocuments", "documents") if isinstance(resultat.get(c), list)]
+        if not listes:
+            raise ErreurMyges("MyGES a répondu de façon inattendue.")
+        resultat = [d for l in listes for d in l]
+    if not isinstance(resultat, list):
+        raise ErreurMyges("MyGES a répondu de façon inattendue.")
+    return [d for d in resultat if isinstance(d, dict)]
+
+
+def date_document(d):
+    """Date de mise à jour en AAAA-MM-JJ, sinon None."""
+    for cle in ("last_update", "update_date", "date"):
+        ms = d.get(cle)
+        if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms > 0:
+            try:
+                return _heure_locale(ms).strftime("%Y-%m-%d")
+            except (OverflowError, OSError, ValueError):
+                pass
+    return None
 
 
 def cours_lisibles(liste):
@@ -308,6 +337,7 @@ class ClientMyges:
         if rep.status != 200:
             statut = rep.status
             rep.release()
+            print(f"[myges] fichier : statut {statut}")
             if statut in (401, 403):
                 raise ErreurMyges("MyGES refuse l'accès à ce fichier.", 403)
             raise ErreurMyges("Fichier indisponible sur MyGES.", 404)
@@ -473,6 +503,40 @@ def installer(app):
                 s["cours"][str(c["rc_id"])] = urlsplit(lien).path if lien else f"/me/{quote(str(c['rc_id']), safe='')}/files"
         return cours
 
+    def adresse_telechargement(s, adresse, nom):
+        """L'adresse reste sur le serveur : le navigateur ne reçoit qu'un numéro."""
+        cle = secrets.token_urlsafe(12)
+        connus = s.setdefault("fichiers", {})
+        if len(connus) > 2000:
+            connus.clear()
+        connus[cle] = (adresse, nom)
+        return f"{CHEMIN}/fichier/{cle}"
+
+    @prive
+    async def annuels(request, s):
+        annee = await client.annee(s["jeton"])
+        bruts = documents_annuels(await client.lire(s["jeton"], f"/me/{annee}/annualDocuments"))
+        # Journal : seulement le nom des champs
+        print(f"[myges] documents annuels, champs : {sorted({c for d in bruts for c in d})}")
+        resultat = []
+        for d in bruts:
+            nom = nom_fichier(d)
+            liens = [h for _, h in liens_de(d)]
+            adresse = next((h for h in liens if client.est_api(h)), None)
+            ident = next((d[c] for c in ("document_id", "oc_id", "id") if d.get(c) is not None), None)
+            if not adresse and ident is not None:
+                adresse = f"{client.url_api}/me/annualDocuments/{quote(str(ident), safe='')}"
+            resultat.append({
+                "nom": nom,
+                "categorie": html.unescape(str(d.get("category") or "")).strip(),
+                "date": date_document(d),
+                "url": adresse_telechargement(s, adresse, nom) if adresse
+                else next((h for h in liens if h.startswith("https://")), None),
+            })
+        # Le plus récent d'abord dans chaque catégorie
+        resultat.sort(key=lambda d: d["date"] or "", reverse=True)
+        return sorted(resultat, key=lambda d: d["categorie"].casefold())
+
     @prive
     async def fichiers(request, s):
         chemin = s.get("cours", {}).get(request.match_info["cours"])
@@ -488,13 +552,7 @@ def installer(app):
             adresse = next((h for h in liens if client.est_api(h)), None)
             url = None
             if adresse:
-                # L'adresse reste sur le serveur : le navigateur ne reçoit qu'un numéro
-                cle = secrets.token_urlsafe(12)
-                connus = s.setdefault("fichiers", {})
-                if len(connus) > 2000:
-                    connus.clear()
-                connus[cle] = (adresse, nom)
-                url = f"{CHEMIN}/fichier/{cle}"
+                url = adresse_telechargement(s, adresse, nom)
             else:
                 url = next((h for h in liens if h.startswith("https://")), None)
             resultat.append({"nom": nom, "url": url})
@@ -511,6 +569,11 @@ def installer(app):
             if (source.content_length or 0) > TAILLE_MAX:
                 raise ErreurMyges("Fichier trop gros.", 413)
             type_mime = source.content_type or "application/octet-stream"
+            extension = nom.rsplit(".", 1)[-1].casefold()
+            if type_mime in ("text/html", "application/json") and extension not in ("html", "htm", "json"):
+                # Une page ou une réponse de l'API à la place du fichier
+                print(f"[myges] fichier : reçu {type_mime} à la place du document")
+                raise ErreurMyges("MyGES n'a pas renvoyé le document.")
             if "." not in nom:  # le nom MyGES n'a pas toujours l'extension
                 nom += mimetypes.guess_extension(type_mime) or ""
             # Toujours téléchargé, jamais affiché dans la page du site
@@ -543,5 +606,6 @@ def installer(app):
     app.router.add_get(f"{CHEMIN}/notes", notes)
     app.router.add_get(f"{CHEMIN}/supports", supports)
     app.router.add_get(f"{CHEMIN}/supports/{{cours}}", fichiers)
+    app.router.add_get(f"{CHEMIN}/documents-annuels", annuels)
     app.router.add_get(f"{CHEMIN}/fichier/{{cle}}", fichier)
     app.on_cleanup.append(fermeture)

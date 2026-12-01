@@ -3,7 +3,7 @@ import gsap from 'gsap';
 import './places.css';
 import { createRoom } from './room-kit.js';
 import { CATEGORIES, getResources, getSamples } from './data/lab-api.js';
-import { coursesHTML, createMygesPanel, currentSemester, notesHTML, semesterOf, semestersIn, wireCourses } from './myges-panel.js';
+import { annualHTML, coursesHTML, createMygesPanel, currentSemester, notesHTML, semesterOf, semestersIn, wireCourses } from './myges-panel.js';
 import { myges } from './data/myges.js';
 import { esc } from '../api.js';
 
@@ -11,8 +11,8 @@ import { esc } from '../api.js';
 // LE LABORATOIRE
 // Au fond, des cuves de confinement : le décor des notes
 // (les futures notes). Au centre, une paillasse projette une double hélice
-// holographique. Interface : supports de cours, bouton « VOIR MES NOTES »
-// et connexion MyGES.
+// holographique. Interface : supports de cours, boutons « VOIR MES NOTES » et
+// « DOCUMENTS ANNUELS », et connexion MyGES.
 // Connecté à MyGES : vrais supports de cours et vraies notes, avec un bouton
 // par semestre.
 // =========================================================================
@@ -186,11 +186,18 @@ export function createLab({ ship, root, onBack }) {
         <ul class="lab-list" aria-live="polite"></ul>
       </article>
       <div class="lab-side">
-        <button type="button" class="lab-samples-btn" aria-expanded="false"><i aria-hidden="true">📊</i> VOIR MES NOTES</button>
+        <div class="lab-side-btns">
+          <button type="button" class="lab-samples-btn" aria-expanded="false"><i aria-hidden="true">📊</i> VOIR MES NOTES</button>
+          <button type="button" class="lab-samples-btn lab-annual-btn" aria-expanded="false"><i aria-hidden="true">📁</i> DOCUMENTS ANNUELS</button>
+        </div>
         <article class="holo-panel lab-samples" hidden>
           <h2><span>02</span> NOTES</h2>
           <div class="sem-tabs" role="tablist" aria-label="Semestre des notes" hidden></div>
           <div class="lab-samples-body"></div>
+        </article>
+        <article class="holo-panel lab-annual" hidden>
+          <h2><span>03</span> DOCUMENTS ANNUELS</h2>
+          <div class="lab-annual-body" aria-live="polite"></div>
         </article>
       </div>
     </div>`;
@@ -203,6 +210,9 @@ export function createLab({ ship, root, onBack }) {
   const samplesBtn = ui.querySelector('.lab-samples-btn');
   const samplesPanel = ui.querySelector('.lab-samples');
   const samplesBody = ui.querySelector('.lab-samples-body');
+  const annualBtn = ui.querySelector('.lab-annual-btn');
+  const annualPanel = ui.querySelector('.lab-annual');
+  const annualBody = ui.querySelector('.lab-annual-body');
   let category = 'tout';
   let searchTimer = null;
   const boost = { v: 0 };
@@ -247,6 +257,7 @@ export function createLab({ ship, root, onBack }) {
   }
   let resourcesCall = 0;
   let samplesCall = 0;
+  let annualCall = 0;
   // Connexion ou déconnexion : on ne garde rien de l'élève précédent
   function onSession() {
     courses = null;
@@ -259,6 +270,9 @@ export function createLab({ ship, root, onBack }) {
     samplesBody.innerHTML = '';
     loadResources();
     if (!samplesPanel.hidden) loadSamples();
+    annualCall++;
+    annualBody.innerHTML = '';
+    if (!annualPanel.hidden) loadAnnual();
   }
   const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   wireCourses(list, () => mygesPanel.refresh());
@@ -357,6 +371,7 @@ export function createLab({ ship, root, onBack }) {
     // Les cuves s'illuminent quand on consulte les échantillons
     gsap.to(boost, { v: open ? 1 : 0, duration: 0.8 });
     if (!open) return;
+    closeAnnual();
     room.nova.setMood('wow', 2);
     gsap.fromTo(samplesPanel, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power3.out' });
     loadSamples();
@@ -407,9 +422,50 @@ export function createLab({ ship, root, onBack }) {
       : '<div class="hq-empty">Aucune note pour le moment.</div>';
   }
   samplesBtn.addEventListener('click', showSamples);
-  samplesBody.addEventListener('click', (e) => {
-    if (e.target.closest('.myges-locked')) mygesPanel.open();
+
+  // ---- Documents annuels (un seul panneau ouvert à droite à la fois) ----
+  function closeAnnual() {
+    annualPanel.hidden = true;
+    annualBtn.setAttribute('aria-expanded', 'false');
+  }
+  async function loadAnnual() {
+    const id = ++annualCall;
+    if (!myges.connected) {
+      annualBody.innerHTML = `
+        <div class="lab-locked">
+          <div class="lab-lock-icon" aria-hidden="true">🔒</div>
+          <b>Documents verrouillés</b>
+          <p>Connecte-toi à MyGES pour voir les documents annuels.</p>
+          <button type="button" class="myges-locked">🔐 Connexion MyGES</button>
+        </div>`;
+      return;
+    }
+    annualBody.innerHTML = '<div class="hq-empty">Chargement des documents…</div>';
+    try {
+      const docs = await myges.annualDocuments();
+      if (id !== annualCall) return;
+      annualBody.innerHTML = `<div class="myges-list">${annualHTML(docs)}</div>`;
+      room.nova.setMood('happy', 2.4); // sans bulle : elle couvrirait la liste
+    } catch (e) {
+      if (id !== annualCall) return;
+      annualBody.innerHTML = `<div class="hq-empty">${esc(e.message)}</div>`;
+      if (e.status === 401) mygesPanel.refresh();
+    }
+  }
+  annualBtn.addEventListener('click', () => {
+    if (!annualPanel.hidden) {
+      closeAnnual();
+      return;
+    }
+    if (!samplesPanel.hidden) showSamples(); // referme les notes
+    annualPanel.hidden = false;
+    annualBtn.setAttribute('aria-expanded', 'true');
+    gsap.fromTo(annualPanel, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.5, ease: 'power3.out' });
+    loadAnnual();
   });
+  [samplesBody, annualBody].forEach((el) => el.addEventListener('click', (e) => {
+    if (e.target.closest('.myges-locked')) mygesPanel.open();
+  }));
 
   // ---- Animation ----
   function update(delta, t) {

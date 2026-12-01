@@ -785,6 +785,44 @@
   gap: 14px;
 }
 
+.lab-side-btns {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.lab-annual {
+  width: min(560px, 100%);
+}
+
+.lab-annual[hidden] {
+  display: none;
+}
+
+.myges-docs {
+  list-style: none;
+}
+
+.myges-docs li {
+  padding: 8px 10px;
+  margin-bottom: 5px;
+  background: rgba(255, 255, 255, 0.035);
+  border-radius: 4px;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.myges-docs a {
+  color: #22e4ff;
+}
+
+.myges-docs small {
+  margin-left: 6px;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+
 .lab-samples-btn {
   position: relative;
   display: flex;

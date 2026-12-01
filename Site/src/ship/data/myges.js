@@ -118,6 +118,10 @@ export const myges = {
   /** Supports d'un cours : [{ nom, url }] (url = null : pas téléchargeable) */
   files(courseId) {
     return this.get(`/supports/${encodeURIComponent(courseId)}`);
+  },
+  /** Documents annuels : [{ nom, categorie, date (AAAA-MM-JJ ou null), url }] */
+  annualDocuments() {
+    return this.get('/documents-annuels');
   }
 };
 

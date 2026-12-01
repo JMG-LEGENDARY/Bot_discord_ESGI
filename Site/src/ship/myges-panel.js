@@ -4,7 +4,7 @@ import { esc } from '../api.js';
 
 // =========================================================================
 // MYGES : bouton de connexion (le même au QG et au labo), et mise en page
-// des notes et des supports de cours (affichés par lab.js)
+// des notes, des supports de cours et des documents annuels (lab.js)
 // =========================================================================
 
 // ---- Mise en page des notes et des supports ----
@@ -57,14 +57,21 @@ export function coursesHTML(courses) {
     })
     .join('');
 }
+function fileHTML(f, extra = '') {
+  // Seulement nos propres adresses ou du https
+  const safe = f.url && (f.url.startsWith('/api/myges/fichier/') || f.url.startsWith('https://'));
+  const name = safe ? `<a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.nom)}</a>` : `${esc(f.nom)} <small>(pas téléchargeable)</small>`;
+  return `<li>📄 ${name}${extra}</li>`;
+}
 export function filesHTML(files) {
-  if (!files.length) return '<li>Aucun support dans ce cours.</li>';
-  return files
-    .map((f) => {
-      // Seulement nos propres adresses ou du https
-      const safe = f.url && (f.url.startsWith('/api/myges/fichier/') || f.url.startsWith('https://'));
-      return safe ? `<li>📄 <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.nom)}</a></li>` : `<li>📄 ${esc(f.nom)} <small>(pas téléchargeable)</small></li>`;
-    })
+  return files.length ? files.map((f) => fileHTML(f)).join('') : '<li>Aucun support dans ce cours.</li>';
+}
+/** Documents annuels, rangés par catégorie */
+export function annualHTML(docs) {
+  if (!docs.length) return '<p class="hq-empty">Aucun document annuel pour le moment.</p>';
+  const day = (d) => (d ? ` <small>${esc(d.split('-').reverse().join('/'))}</small>` : '');
+  return [...new Set(docs.map((d) => d.categorie))]
+    .map((c) => `<h3>${esc(c || 'DOCUMENTS')}</h3><ul class="myges-docs">${docs.filter((d) => d.categorie === c).map((d) => fileHTML(d, day(d.date))).join('')}</ul>`)
     .join('');
 }
 /** Les fichiers d'un cours se chargent quand on le déplie */
