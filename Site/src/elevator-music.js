@@ -1,9 +1,13 @@
 // =========================================================================
-// MUSIQUE D'ASCENSEUR
-// Deux albums SoundCloud (BonjourJeSuis), morceaux tirés au hasard, joués avec
-// le lecteur officiel de SoundCloud (intégration autorisée par l'artiste).
-// Si SoundCloud ne répond pas, l'ascenseur reste simplement silencieux.
-// Le « ding » d'arrivée à l'étage est un petit bruitage fait avec Web Audio.
+// MUSIQUE DU SITE (ascenseur et vaisseau)
+// D'abord les morceaux des élèves de l'ESGI publiés sur ThomsonMusic, relayés
+// par le serveur du site (/api/musique : la clé de l'API reste sur le
+// serveur). Si ce relais n'existe pas ou ne répond pas : deux albums
+// SoundCloud (BonjourJeSuis), joués avec le lecteur officiel de SoundCloud
+// (intégration autorisée par l'artiste). Si rien ne répond, le site reste
+// simplement silencieux.
+// Morceaux tirés au hasard. Le « ding » d'arrivée à l'étage est un petit
+// bruitage fait avec Web Audio.
 // Un seul lecteur pour tout le site : l'ascenseur et le vaisseau (cockpit,
 // QG, labo, mini-jeu) partagent la même musique (sharedMusic).
 // =========================================================================
@@ -18,6 +22,82 @@ const LEVEL_KEY = 'esgi-musique-volume';
 
 const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
 
+// ---------------------------------------------------------------------------
+// Source 1 : ThomsonMusic (via le serveur du site)
+// ---------------------------------------------------------------------------
+async function loadThomsonTracks() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch('/api/musique/morceaux', { signal: ctrl.signal });
+    if (!res.ok || !(res.headers.get('content-type') || '').includes('application/json')) return [];
+    const data = await res.json();
+    return (data.morceaux || []).filter((m) => Number.isInteger(m.id));
+  } catch (e) {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function thomsonEngine(tracks, ev) {
+  const audio = new Audio();
+  audio.preload = 'auto';
+  let queue = [];
+  let current = null;
+  let errors = 0;
+
+  // Tous les morceaux une fois, dans le désordre, avant de recommencer
+  function pick() {
+    if (!queue.length) {
+      queue = [...tracks].sort(() => Math.random() - 0.5);
+      if (current && queue.length > 1 && queue[0].id === current.id) queue.push(queue.shift());
+    }
+    return queue.shift();
+  }
+  function load(track) {
+    current = track;
+    audio.src = `/api/musique/morceaux/${track.id}/audio`;
+  }
+  function next() {
+    load(pick());
+    audio.play().catch(() => {});
+  }
+
+  audio.addEventListener('playing', () => {
+    errors = 0;
+    ev.onPlay({ title: current.titre, artist: current.artiste, url: current.page, source: 'thomson' });
+  });
+  audio.addEventListener('pause', () => ev.onPause());
+  audio.addEventListener('ended', () => ev.onFinish());
+  // Morceau illisible : on passe au suivant (et on abandonne après plusieurs échecs)
+  audio.addEventListener('error', () => {
+    if (!audio.src) return;
+    errors += 1;
+    if (errors >= 4) ev.onFail();
+    else next();
+  });
+  setTimeout(() => ev.onReady(), 0);
+
+  return {
+    name: 'thomson',
+    play() {
+      if (!current) load(pick());
+      audio.play().catch(() => {});
+    },
+    pause: () => audio.pause(),
+    setVolume(v) {
+      audio.volume = Math.min(1, Math.max(0, v / 100));
+    },
+    position: (cb) => cb(audio.currentTime * 1000),
+    next,
+    advance: next
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Source 2 (secours) : SoundCloud
+// ---------------------------------------------------------------------------
 function loadSoundCloudApi() {
   if (window.SC && window.SC.Widget) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -30,22 +110,108 @@ function loadSoundCloudApi() {
   });
 }
 
-function playerUrl(playlist) {
-  const params = new URLSearchParams({
-    url: playlist,
-    auto_play: 'false',
-    visual: 'false',
-    show_artwork: 'false',
-    show_comments: 'false',
-    sharing: 'false',
-    buying: 'false',
-    download: 'false',
-    show_playcount: 'false',
-    show_user: 'true'
-  });
-  return `https://w.soundcloud.com/player/?${params}`;
+const SC_OPTIONS = {
+  auto_play: 'false',
+  visual: 'false',
+  show_artwork: 'false',
+  show_comments: 'false',
+  sharing: 'false',
+  buying: 'false',
+  download: 'false',
+  show_playcount: 'false',
+  show_user: 'true'
+};
+
+function soundCloudEngine(ev) {
+  let widget = null;
+  let playlist = Math.floor(Math.random() * PLAYLISTS.length);
+  let lastTrack = null;
+  let volume = 0;
+
+  // Un morceau au hasard de l'album chargé (jamais deux fois le même de suite)
+  function playRandomTrack() {
+    widget.getSounds((sounds) => {
+      const count = sounds.length || 1;
+      let index = Math.floor(Math.random() * count);
+      if (count > 1 && `${playlist}:${index}` === lastTrack) index = (index + 1) % count;
+      lastTrack = `${playlist}:${index}`;
+      widget.skip(index);
+      widget.setVolume(Math.round(volume));
+      // skip() ne relance pas toujours la lecture (après la fin d'un morceau)
+      setTimeout(() => ev.wanted() && widget.play(), 300);
+    });
+  }
+  // Morceau suivant : un album au hasard, puis un morceau au hasard
+  function advance() {
+    const next = Math.floor(Math.random() * PLAYLISTS.length);
+    if (next === playlist) {
+      playRandomTrack();
+      return;
+    }
+    playlist = next;
+    widget.load(PLAYLISTS[playlist], { ...SC_OPTIONS, callback: () => playRandomTrack() });
+  }
+
+  loadSoundCloudApi()
+    .then(() => {
+      const iframe = document.createElement('iframe');
+      iframe.title = 'Musique du site (SoundCloud)';
+      iframe.allow = 'autoplay; encrypted-media';
+      iframe.src = `https://w.soundcloud.com/player/?${new URLSearchParams({ url: PLAYLISTS[playlist], ...SC_OPTIONS })}`;
+      // Lecteur invisible : on le pilote avec les boutons du site
+      Object.assign(iframe.style, {
+        position: 'fixed', left: '0', bottom: '0', width: '1px', height: '1px',
+        opacity: '0', pointerEvents: 'none', border: '0'
+      });
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.tabIndex = -1;
+      document.body.appendChild(iframe);
+      widget = window.SC.Widget(iframe);
+      const E = window.SC.Widget.Events;
+      let ready = false;
+      const timeout = setTimeout(() => !ready && ev.onFail(), 10000);
+      widget.bind(E.READY, () => {
+        clearTimeout(timeout);
+        ready = true;
+        ev.onReady();
+      });
+      widget.bind(E.PLAY, () => {
+        widget.getCurrentSound((sound) => {
+          if (!sound) return;
+          ev.onPlay({ title: sound.title, artist: sound.user ? sound.user.username : '', url: sound.permalink_url, source: 'soundcloud' });
+        });
+      });
+      widget.bind(E.PAUSE, () => ev.onPause());
+      widget.bind(E.FINISH, () => ev.onFinish());
+      // Morceau illisible : on passe au suivant
+      widget.bind(E.ERROR, () => widget.next());
+    })
+    .catch(() => ev.onFail());
+
+  let started = false;
+  return {
+    name: 'soundcloud',
+    play() {
+      if (!started) {
+        started = true;
+        playRandomTrack();
+      } else widget.play();
+    },
+    pause: () => widget?.pause(),
+    setVolume(v) {
+      volume = v;
+      widget?.setVolume(Math.round(v));
+    },
+    position: (cb) => widget.getPosition(cb),
+    next() {
+      started = true;
+      advance();
+    },
+    advance
+  };
 }
 
+// ---------------------------------------------------------------------------
 let shared = null;
 /** Le lecteur unique du site (créé au premier appel) */
 export function sharedMusic() {
@@ -81,19 +247,17 @@ export function createElevatorMusic() {
     return true;
   }
 
-  // ---------- SoundCloud ----------
-  let widget = null;
+  // ---------- Lecteur (ThomsonMusic, sinon SoundCloud) ----------
+  let engine = null;
   let ready = false;
   let failed = false;
   let creating = false;
   let wanted = false; // la musique doit-elle jouer en ce moment ?
-  let playing = false; // SoundCloud joue réellement
-  let playlist = Math.floor(Math.random() * PLAYLISTS.length);
-  let shuffled = false;
-  let lastTrack = null;
+  let playing = false; // le son sort réellement
   let volume = 0;
   let fadeTimer = null;
   let watchdog = null;
+  let plays = 0; // nombre de morceaux démarrés (pour le chien de garde)
   // Plusieurs écouteurs possibles (ascenseur et vaisseau)
   const onTrack = [];
   const onFallback = [];
@@ -107,14 +271,14 @@ export function createElevatorMusic() {
     onPlayingChange.forEach((cb) => cb(value));
   }
 
-  function fadeVolume(target, ms, then) {
+  function fadeVolume(to, ms, then) {
     clearInterval(fadeTimer);
     const start = volume;
     const t0 = performance.now();
     fadeTimer = setInterval(() => {
       const k = Math.min(1, (performance.now() - t0) / ms);
-      volume = start + (target - start) * k;
-      if (widget) widget.setVolume(Math.round(volume));
+      volume = start + (to - start) * k;
+      engine?.setVolume(volume);
       if (k >= 1) {
         clearInterval(fadeTimer);
         if (then) then();
@@ -122,116 +286,60 @@ export function createElevatorMusic() {
     }, 50);
   }
 
-  // Un morceau au hasard de l'album chargé (jamais deux fois le même de suite)
-  function playRandomTrack() {
-    widget.getSounds((sounds) => {
-      const count = sounds.length || 1;
-      let index = Math.floor(Math.random() * count);
-      if (count > 1 && `${playlist}:${index}` === lastTrack) index = (index + 1) % count;
-      lastTrack = `${playlist}:${index}`;
-      widget.skip(index);
-      widget.setVolume(Math.round(volume));
-      // skip() ne relance pas toujours la lecture (après la fin d'un morceau)
-      setTimeout(() => {
-        if (wanted && !muted) widget.play();
-      }, 300);
-    });
-  }
-
   function giveUp() {
     failed = true;
     setPlaying(false);
-    if (widget) widget.pause();
+    engine?.pause();
     onFallback.forEach((cb) => cb());
   }
 
   function play() {
-    if (!widget || !ready || failed || muted) return;
-    widget.setVolume(Math.round(volume));
-    if (!shuffled) {
-      shuffled = true;
-      playRandomTrack();
-    } else {
-      widget.play();
-    }
+    if (!engine || !ready || failed || muted) return;
+    engine.setVolume(volume);
+    engine.play();
     fadeVolume(target(), 1200);
-    // Si SoundCloud n'a toujours pas démarré au bout de 8 s (navigateur qui
-    // bloque la lecture, réseau…), on abandonne : l'ascenseur reste silencieux.
+    // Si rien n'a démarré au bout de 8 s (navigateur qui bloque la lecture,
+    // réseau…), on abandonne : le site reste silencieux.
     clearTimeout(watchdog);
+    const playsBefore = plays;
     watchdog = setTimeout(() => {
-      if (!wanted || muted || failed) return;
-      widget.getPosition((position) => {
+      // Un morceau a démarré entre-temps (même s'il en charge un autre) : tout va bien
+      if (!wanted || muted || failed || plays !== playsBefore) return;
+      engine.position((position) => {
         if (position > 0 || !wanted || muted) return;
         giveUp();
       });
     }, 8000);
   }
 
-  // Morceau suivant : un album au hasard, puis un morceau au hasard
-  function advance() {
-    const next = Math.floor(Math.random() * PLAYLISTS.length);
-    if (next === playlist) {
-      playRandomTrack();
-      return;
+  // Événements communs aux deux sources
+  const events = {
+    wanted: () => wanted && !muted,
+    onReady() {
+      ready = true;
+      if (wanted) play();
+    },
+    onFail: () => giveUp(),
+    onPlay(track) {
+      plays += 1;
+      setPlaying(true);
+      currentTrack = track;
+      onTrack.forEach((cb) => cb(track));
+    },
+    onPause: () => setPlaying(false),
+    // Fin d'un morceau : un autre au hasard
+    onFinish() {
+      setPlaying(false);
+      if (wanted && !muted) engine.advance();
     }
-    playlist = next;
-    widget.load(PLAYLISTS[playlist], {
-      auto_play: false,
-      visual: false, show_artwork: false, show_comments: false, sharing: false, buying: false, download: false,
-      callback: () => playRandomTrack()
-    });
-  }
+  };
 
-  function create() {
-    if (widget || creating || failed) return;
+  async function create() {
+    if (engine || creating || failed) return;
     creating = true;
-    loadSoundCloudApi()
-      .then(() => {
-        const iframe = document.createElement('iframe');
-        iframe.title = 'Musique de l’ascenseur (SoundCloud)';
-        iframe.allow = 'autoplay; encrypted-media';
-        iframe.src = playerUrl(PLAYLISTS[playlist]);
-        // Lecteur invisible : on le pilote avec les boutons de l'ascenseur
-        Object.assign(iframe.style, {
-          position: 'fixed', left: '0', bottom: '0', width: '1px', height: '1px',
-          opacity: '0', pointerEvents: 'none', border: '0'
-        });
-        iframe.setAttribute('aria-hidden', 'true');
-        iframe.tabIndex = -1;
-        document.body.appendChild(iframe);
-        widget = window.SC.Widget(iframe);
-        const E = window.SC.Widget.Events;
-        const timeout = setTimeout(() => {
-          if (!ready) giveUp();
-        }, 10000);
-        widget.bind(E.READY, () => {
-          clearTimeout(timeout);
-          ready = true;
-          if (wanted) play();
-        });
-        widget.bind(E.PLAY, () => {
-          setPlaying(true);
-          widget.getCurrentSound((sound) => {
-            if (!sound) return;
-            currentTrack = {
-              title: sound.title,
-              artist: sound.user ? sound.user.username : '',
-              url: sound.permalink_url
-            };
-            onTrack.forEach((cb) => cb(currentTrack));
-          });
-        });
-        widget.bind(E.PAUSE, () => setPlaying(false));
-        // Fin d'un morceau : un album au hasard, puis un morceau au hasard
-        widget.bind(E.FINISH, () => {
-          setPlaying(false);
-          if (!wanted || muted) return;
-          advance();
-        });
-        // Morceau illisible : on passe au suivant
-        widget.bind(E.ERROR, () => widget.next());
-      })
-      .catch(() => giveUp());
+    const tracks = await loadThomsonTracks();
+    engine = tracks.length ? thomsonEngine(tracks, events) : soundCloudEngine(events);
+    creating = false;
   }
 
   // Page cachée ou fermée : on coupe tout de suite (rien ne continue en fond)
@@ -239,7 +347,7 @@ export function createElevatorMusic() {
     wanted = false;
     clearInterval(fadeTimer);
     clearTimeout(watchdog);
-    if (widget) widget.pause();
+    engine?.pause();
     setPlaying(false);
   }
   window.addEventListener('pagehide', silenceNow);
@@ -248,20 +356,20 @@ export function createElevatorMusic() {
     get muted() {
       return muted;
     },
-    /** SoundCloud joue réellement en ce moment */
+    /** Le son sort réellement en ce moment */
     get playing() {
       return playing;
     },
     get state() {
       return ctx ? ctx.state : 'none';
     },
-    /** soundcloud, chargement ou indisponible */
+    /** thomson, soundcloud, chargement ou indisponible */
     get source() {
       if (failed) return 'indisponible';
-      return ready ? 'soundcloud' : 'chargement';
+      return ready ? engine.name : 'chargement';
     },
     debug() {
-      return { muted, playing, wanted, volume: Math.round(volume), source: failed ? 'indisponible' : ready ? 'soundcloud' : 'chargement' };
+      return { muted, playing, wanted, volume: Math.round(volume), source: this.source };
     },
     /** Niveau du volume choisi (0 à 1) */
     get level() {
@@ -275,29 +383,31 @@ export function createElevatorMusic() {
       } catch (e) {
         /* sans importance */
       }
-      if (widget && ready && playing) {
+      if (engine && ready && playing) {
         clearInterval(fadeTimer);
         volume = target();
-        widget.setVolume(Math.round(volume));
+        engine.setVolume(volume);
       }
     },
     /** Passe au morceau suivant (au hasard) */
     next() {
-      if (!widget || !ready || failed || muted) return false;
+      if (!engine || !ready || failed || muted) return false;
       wanted = true;
-      shuffled = true;
-      advance();
+      clearInterval(fadeTimer);
+      volume = target();
+      engine.setVolume(volume);
+      engine.next();
       return true;
     },
-    /** Morceau en cours : { title, artist, url } ou null */
+    /** Morceau en cours : { title, artist, url, source } ou null */
     get track() {
       return currentTrack;
     },
-    /** Appelé à chaque nouveau morceau : { title, artist, url } */
+    /** Appelé à chaque nouveau morceau : { title, artist, url, source } */
     set onTrack(cb) {
       onTrack.push(cb);
     },
-    /** Appelé si SoundCloud ne peut pas jouer */
+    /** Appelé si aucune musique ne peut jouer */
     set onFallback(cb) {
       onFallback.push(cb);
     },
@@ -322,10 +432,10 @@ export function createElevatorMusic() {
       } catch (e) {
         /* sans importance */
       }
-      if (!widget || !ready || failed) return;
+      if (!engine || !ready || failed) return;
       if (value) {
         clearInterval(fadeTimer);
-        widget.pause();
+        engine.pause();
         setPlaying(false);
       } else if (wanted) {
         play();
@@ -339,9 +449,9 @@ export function createElevatorMusic() {
     stop(fadeSeconds = 0.8) {
       wanted = false;
       clearTimeout(watchdog);
-      if (widget && ready) {
+      if (engine && ready) {
         fadeVolume(0, fadeSeconds * 1000, () => {
-          if (!wanted) widget.pause();
+          if (!wanted) engine.pause();
         });
       }
     },

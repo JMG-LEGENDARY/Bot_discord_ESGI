@@ -409,7 +409,7 @@ function plateBackground() {
 export function createElevator3D(scene, { say, onExit, renderer }) {
   const music = sharedMusic();
 
-  // « En ce moment » : titre du morceau SoundCloud, avec un lien vers l'artiste
+  // « En ce moment » : titre du morceau (ThomsonMusic ou SoundCloud), avec un lien vers sa page
   const nowPlaying = document.createElement('a');
   nowPlaying.id = 'now-playing';
   nowPlaying.target = '_blank';
@@ -426,14 +426,16 @@ export function createElevator3D(scene, { say, onExit, renderer }) {
   document.body.appendChild(nowPlaying);
   let currentTrack = null;
   function updateNowPlaying() {
-    const show = active && !onFloor && !music.muted && Boolean(currentTrack) && music.source === 'soundcloud';
+    const show = active && !onFloor && !music.muted && Boolean(currentTrack) && music.source !== 'indisponible';
     nowPlaying.classList.toggle('visible', show);
   }
   music.onFallback = () => updateNowPlaying();
   music.onTrack = (track) => {
     currentTrack = track;
     nowText.textContent = track.artist ? `${track.title} — ${track.artist}` : track.title;
-    if (track.url && /^https:\/\/soundcloud\.com\//.test(track.url)) nowPlaying.href = track.url;
+    nowSource.textContent = track.source === 'thomson' ? 'ThomsonMusic' : 'SoundCloud';
+    if (track.url && /^https:\/\/(soundcloud\.com|thomsonmusic\.grgoire\.fr)\//.test(track.url)) nowPlaying.href = track.url;
+    else nowPlaying.removeAttribute('href');
     updateNowPlaying();
   };
   if (import.meta.env.DEV) window.__music = music;

@@ -110,10 +110,12 @@ export function createHud(root, { music, onCommand, onHover, onLite, liteOn }) {
     if (!music.muted) music.start();
     syncSound();
   });
-  // Titre du morceau en cours (lien vers SoundCloud, crédit de l'artiste)
+  // Titre du morceau en cours (lien vers sa page ThomsonMusic ou SoundCloud,
+  // crédit de l'artiste)
   music.onTrack = (tr) => {
     trackEl.textContent = `♪ ${tr.title}${tr.artist ? ` · ${tr.artist}` : ''}`;
-    trackEl.href = tr.url;
+    if (tr.url) trackEl.href = tr.url;
+    else trackEl.removeAttribute('href');
     syncSound();
   };
   music.onMuteChange = () => syncSound();
